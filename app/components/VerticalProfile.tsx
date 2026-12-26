@@ -1,6 +1,7 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
+import { ALTITUDE_BANDS, mapPalette } from "../lib/altitudeScale";
 import {
   convertAltitude,
   formatAltitude,
@@ -39,6 +40,8 @@ export default function VerticalProfile({
   moving,
 }: VerticalProfileProps) {
   const { altitudeUnit, speedUnit } = settings;
+  const tintId = useId();
+  const palette = mapPalette(settings.mapType);
   const [hovered, setHovered] = useState<number | null>(null);
 
   const chart = useMemo(() => {
@@ -82,8 +85,10 @@ export default function VerticalProfile({
   const { progress, points, now, top } = chart;
   const line = [...points, now].map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
   const hover = hovered === null ? null : points[Math.min(hovered, points.length - 1)];
+  // Speed during the climb says nothing about a long flight's arrival time.
+  const steady = (flight.speedKts ?? 0) >= 250 || (progress?.remainingKm ?? 0) < 200;
   const minutes =
-    progress && moving && flight.speedKts
+    progress && moving && steady && flight.speedKts
       ? (progress.remainingKm / (flight.speedKts * 1.852)) * 60
       : null;
 
@@ -116,7 +121,7 @@ export default function VerticalProfile({
       </figcaption>
 
       <div
-        className="relative mt-5 min-h-16 flex-1 touch-pan-y border-b-2 border-ink"
+        className="relative ml-12 mt-3 min-h-20 flex-1 touch-pan-y border-b border-ink"
         onPointerMove={onPointerMove}
         onPointerLeave={() => setHovered(null)}
       >
@@ -126,9 +131,8 @@ export default function VerticalProfile({
             className="absolute inset-x-0 border-t border-dashed border-line"
             style={{ bottom: `${share * 100}%` }}
           >
-            <span className="absolute bottom-full left-0 text-[10px] tabular-nums leading-tight text-muted">
+            <span className="absolute right-full top-0 -translate-y-1/2 whitespace-nowrap pr-2 text-[11px] tabular-nums text-muted">
               {formatCount(convertAltitude(top * share, altitudeUnit))}
-              {share === 1 && ` ${altitudeUnit}`}
             </span>
           </div>
         ))}
@@ -141,16 +145,28 @@ export default function VerticalProfile({
         >
           {points.length > 0 && (
             <>
+              {/* Same colours at the same heights as the planes on the map. */}
+              <linearGradient id={tintId} gradientUnits="userSpaceOnUse" x1="0" x2="0" y1={HEIGHT} y2="0">
+                {ALTITUDE_BANDS.flatMap((from, index) =>
+                  [from, ALTITUDE_BANDS[index + 1] ?? Infinity].map((feet, edge) => (
+                    <stop
+                      key={`${from}-${edge}`}
+                      offset={Math.min(1, feet / top)}
+                      stopColor={palette.altitude[index]}
+                    />
+                  )),
+                )}
+              </linearGradient>
               <polygon
                 points={`${points[0].x},${HEIGHT} ${line} ${now.x},${HEIGHT}`}
-                fill="var(--sky)"
-                opacity={0.16}
+                fill={`url(#${tintId})`}
+                opacity={0.75}
               />
               <polyline
                 points={line}
                 fill="none"
-                stroke="var(--sky)"
-                strokeWidth={2}
+                stroke="var(--ink)"
+                strokeWidth={1.5}
                 strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
               />
@@ -163,7 +179,7 @@ export default function VerticalProfile({
             style={{ left: `${hover.x / 10}%` }}
           >
             <span
-              className="absolute -left-1 size-2.5 -translate-y-1/2 rounded-full border-2 border-surface bg-sky"
+              className="absolute -left-1 size-2.5 -translate-y-1/2 rounded-full border-2 border-surface bg-ink"
               style={{ top: `${hover.y}%` }}
             />
           </div>
@@ -178,7 +194,7 @@ export default function VerticalProfile({
         </div>
       </div>
 
-      <div className="mt-1.5 flex justify-between gap-4 text-xs">
+      <div className="ml-12 mt-2 flex justify-between gap-4 text-xs">
         {route ? (
           <>
             <Endpoint code={route.origin.iata ?? route.origin.icao} city={route.origin.city} name={route.origin.name} />
@@ -210,7 +226,7 @@ function Endpoint({
 }) {
   return (
     <span title={name} className={`flex min-w-0 items-baseline gap-2 ${end ? "flex-row-reverse" : ""}`}>
-      <strong className="font-mono text-lg leading-none">{code}</strong>
+      <strong className="font-mono text-base leading-none">{code}</strong>
       <span className="truncate text-muted">{city}</span>
     </span>
   );

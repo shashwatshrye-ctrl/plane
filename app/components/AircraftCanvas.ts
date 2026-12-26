@@ -408,7 +408,8 @@ export class AircraftCanvas {
       ctx.scale(size / 24, size / 24);
       const path = kind === "plane" ? PLANE : kind === "helicopter" ? HELICOPTER : GROUND;
       ctx.lineJoin = "round";
-      ctx.lineWidth = (2 * 24) / size;
+      // Thinner on small icons, or crowded areas turn into outline.
+      ctx.lineWidth = ((size < 16 ? 1 : 2) * 24) / size;
       ctx.strokeStyle = outline;
       ctx.stroke(path);
       ctx.fillStyle = color;

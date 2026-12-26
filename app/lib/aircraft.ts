@@ -118,6 +118,15 @@ export function fromReadsbTrace(input: unknown): TrackPoint[] {
   return flown.filter((_, index) => index % every === 0 || index === flown.length - 1);
 }
 
+/** GPS jamming makes some aircraft report speeds they cannot be flying at. */
+function plausibleSpeed(row: AircraftRow) {
+  const altitude = row[5] ?? 0;
+  const speed = row[6];
+  if (speed === null || speed > 750) return null;
+  const balloon = row[12] === 10;
+  return speed < 50 && altitude > 20_000 && !balloon ? null : speed;
+}
+
 export function toFlight(row: AircraftRow, snapshotAt: number): Flight {
   return {
     id: row[0],
@@ -127,7 +136,7 @@ export function toFlight(row: AircraftRow, snapshotAt: number): Flight {
     latitude: row[3],
     longitude: row[4],
     altitudeFt: row[5],
-    speedKts: row[6],
+    speedKts: plausibleSpeed(row),
     heading: row[7],
     verticalRateFpm: row[8],
     squawk: row[9],

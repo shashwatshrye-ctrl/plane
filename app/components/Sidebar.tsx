@@ -78,10 +78,10 @@ export default function Sidebar(props: SidebarProps) {
   }
 
   const tabClass =
-    "flex-1 border-b-2 border-transparent py-2.5 text-sm text-muted -outline-offset-2 hover:text-ink aria-pressed:border-accent aria-pressed:font-bold aria-pressed:text-ink";
+    "-mb-px mr-5 border-b-2 border-transparent py-2.5 text-sm text-muted hover:text-ink aria-pressed:border-ink aria-pressed:font-bold aria-pressed:text-ink";
 
   return (
-    <div className="z-20 flex shrink-0 flex-col border-line bg-surface max-md:border-b md:w-80 md:border-r">
+    <div className="z-20 flex shrink-0 flex-col border-line bg-surface max-md:border-b md:w-80 xl:w-88 md:border-r">
       <header className="flex items-center gap-3 p-3 md:block md:p-4">
         <div className="flex items-center justify-between md:mb-4">
           <button
@@ -90,7 +90,7 @@ export default function Sidebar(props: SidebarProps) {
             aria-label="Plane Tracker, back to the world view"
             className="flex items-center gap-2 text-lg font-bold"
           >
-            <PlaneIcon className="size-6 text-accent" heading={45} />
+            <PlaneIcon className="size-6 md:hidden" heading={45} />
             <span className="max-md:hidden">Plane Tracker</span>
           </button>
           <Clock />
@@ -136,6 +136,11 @@ export default function Sidebar(props: SidebarProps) {
           )}
         </div>
         <FeedStatus {...props} />
+        {feed.source === "adsblol" && (
+          <p className="mt-2 text-xs text-muted max-md:hidden">
+            Partial coverage: major hubs, plus the area you zoom into.
+          </p>
+        )}
       </header>
 
       <div
@@ -166,7 +171,7 @@ export default function Sidebar(props: SidebarProps) {
           </div>
         ) : (
           <>
-            <div className="flex border-b border-line">
+            <div className="flex border-b border-line pl-4">
               <button type="button" aria-pressed={tab === "flights"} onClick={() => setTab("flights")} className={tabClass}>
                 In view <span className="font-normal tabular-nums">{formatCount(props.flightsInView.length)}</span>
               </button>
@@ -177,7 +182,7 @@ export default function Sidebar(props: SidebarProps) {
                 type="button"
                 onClick={() => onOpenChange(false)}
                 aria-label="Close flight list"
-                className="grid w-12 place-items-center text-muted md:hidden"
+                className="ml-auto grid w-12 place-items-center text-muted md:hidden"
               >
                 <Icon name="close" className="size-5" />
               </button>

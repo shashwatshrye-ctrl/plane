@@ -104,7 +104,7 @@ export default function MapTools(props: MapToolsProps) {
         <div
           role="group"
           aria-label={menu === "filters" ? "Filters" : menu === "places" ? "Go to" : "Display"}
-          className="panel absolute max-h-[min(32rem,calc(100dvh-9rem))] animate-rise overflow-y-auto p-4 max-md:inset-x-2 max-md:bottom-full max-md:mb-2 md:left-0 md:top-full md:mt-2 md:w-88"
+          className="panel absolute max-h-[min(32rem,calc(100dvh-9rem))] overflow-y-auto p-4 max-md:inset-x-2 max-md:bottom-full max-md:mb-2 md:left-0 md:top-full md:mt-2 md:w-88"
         >
           {menu === "filters" && <FilterMenu {...props} />}
           {menu === "places" && (
@@ -149,10 +149,10 @@ function ToolButton({
       className={`relative flex items-center justify-center gap-1 text-xs -outline-offset-2 max-md:flex-1 max-md:flex-col md:h-10 md:gap-2 md:px-3.5 md:text-sm ${
         phoneOnly ? "md:hidden" : ""
       } ${
-        !active ? "hover:bg-sunk" : expanded ? "bg-sunk font-bold" : "bg-accent text-accent-ink"
+        !active ? "hover:bg-sunk" : expanded ? "bg-sunk" : "bg-ink text-surface"
       }`}
     >
-      <Icon name={icon} className="size-5 md:size-4" />
+      <Icon name={icon} className="size-5 md:hidden" />
       {children}
       {badge > 0 && (
         <span
@@ -166,25 +166,23 @@ function ToolButton({
   );
 }
 
-/** A colour tape with the limits written between the bands they separate. */
+/** A colour tape with the limits written under the edges they belong to. */
 export function AltitudeLegend({ settings }: { settings: Settings }) {
   const { altitude } = mapPalette(settings.mapType);
   const unit = settings.altitudeUnit;
   return (
-    <div className="panel px-2.5 py-1.5 text-[11px] text-muted">
-      <div className="mb-1">Altitude, thousands of {unit === "m" ? "metres" : "feet"}</div>
-      <div className="flex gap-0.5">
-        {altitude.map((color) => (
-          <span key={color} className="h-2 w-9" style={{ backgroundColor: color }} />
-        ))}
-      </div>
-      <div className="mt-0.5 flex tabular-nums">
-        {ALTITUDE_BANDS.map((from) => (
-          <span key={from} className="w-9.5">
-            {formatCount(Math.round(convertAltitude(from, unit) / 1000))}
-          </span>
-        ))}
-      </div>
+    <div
+      role="img"
+      aria-label="Colour scale for altitude"
+      className="panel flex w-fit items-end gap-1 px-2 py-1.5 text-[11px] leading-none tabular-nums text-muted"
+    >
+      {altitude.map((color, index) => (
+        <span key={color} className="-mr-1 w-9">
+          <span className="mb-1 block h-2" style={{ backgroundColor: color }} />
+          {formatCount(Math.round(convertAltitude(ALTITUDE_BANDS[index], unit) / 1000))}
+        </span>
+      ))}
+      <span className="pl-2">thousand {unit}</span>
     </div>
   );
 }
@@ -296,7 +294,7 @@ function PlacesMenu({ onGoTo }: { onGoTo: (center: LatLng, zoom: number) => void
       <button
         type="button"
         onClick={goToMyLocation}
-        className="col-span-2 flex items-center gap-2 px-3 py-2 text-left font-bold text-accent hover:bg-sunk"
+        className="col-span-2 flex items-center gap-2 px-3 py-2 text-left font-bold hover:bg-sunk"
       >
         <Icon name="locate" /> Near me
       </button>
@@ -406,7 +404,7 @@ function Toggle({
         role="switch"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
-        className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-muted transition-colors before:absolute before:left-0.5 before:top-0.5 before:size-4 before:rounded-full before:bg-surface before:transition-transform checked:bg-accent checked:before:translate-x-4 checked:before:bg-accent-ink"
+        className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-muted transition-colors before:absolute before:left-0.5 before:top-0.5 before:size-4 before:rounded-full before:bg-surface before:transition-transform checked:bg-ink checked:before:translate-x-4"
       />
     </label>
   );
@@ -437,7 +435,7 @@ function Slider({
         {...range}
         aria-valuetext={shown}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="block w-full cursor-pointer accent-accent"
+        className="block w-full cursor-pointer accent-ink"
       />
     </label>
   );

@@ -288,7 +288,7 @@ export default function FlightMap({
 
   return (
     <div data-tiles={mapType} className="absolute inset-0 isolate overflow-hidden">
-      <div ref={containerRef} className="absolute! inset-0 z-0" />
+      <div ref={containerRef} className="absolute! inset-0" />
       <canvas
         ref={canvasRef}
         aria-hidden="true"

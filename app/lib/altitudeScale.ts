@@ -29,7 +29,7 @@ const NIGHT: MapPalette = {
   altitude: ["#4d7ba8", "#6b9bc6", "#93bbde", "#bfdaf0", "#f2f8fd"],
   plain: "#bfdaf0",
   ground: "#76869a",
-  selected: "#ff7ab5",
+  selected: "#f56aa6",
   emergency: "#ff8a4c",
   outline: "#0a1320",
   label: "#e6edf5",

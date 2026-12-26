@@ -4,19 +4,22 @@ import { useMemo, useState, type ComponentProps } from "react";
 import { emergencyLabel } from "../lib/aircraft";
 import { ALTITUDE_BANDS, altitudeBand, altitudeColor, mapPalette } from "../lib/altitudeScale";
 import { convertAltitude, formatAltitude, formatCount, formatSpeed } from "../lib/format";
+import { PlaneIcon } from "./Icon";
 import type { Flight, Settings } from "./types";
 
 const LIST_LENGTH = 60;
 
+/** Each compares in the order shown on the first click. */
 const SORTS = {
-  altitude: { label: "Highest", compare: (a: Flight, b: Flight) => (b.altitudeFt ?? -1) - (a.altitudeFt ?? -1) },
-  speed: { label: "Fastest", compare: (a: Flight, b: Flight) => (b.speedKts ?? -1) - (a.speedKts ?? -1) },
-  climb: { label: "Climbing fastest", compare: (a: Flight, b: Flight) => (b.verticalRateFpm ?? -1e6) - (a.verticalRateFpm ?? -1e6) },
-  callsign: { label: "Callsign A–Z", compare: (a: Flight, b: Flight) => a.callsign.localeCompare(b.callsign) },
+  callsign: { label: "Flight", compare: (a: Flight, b: Flight) => a.callsign.localeCompare(b.callsign) },
+  altitude: { label: "Altitude", compare: (a: Flight, b: Flight) => (b.altitudeFt ?? -1) - (a.altitudeFt ?? -1) },
+  speed: { label: "Speed", compare: (a: Flight, b: Flight) => (b.speedKts ?? -1) - (a.speedKts ?? -1) },
 };
 type SortKey = keyof typeof SORTS;
 
-/** Laid out like the paper strips controllers use: one ruled line per flight. */
+const COLUMNS = "grid grid-cols-[1.25rem_minmax(0,1fr)_5.25rem_4.5rem] gap-x-2 px-4";
+
+/** The icon is the one on the map: same colour, same heading. */
 export function FlightRow({
   flight,
   settings,
@@ -39,24 +42,30 @@ export function FlightRow({
     <button
       type="button"
       {...button}
-      className={`grid w-full grid-cols-[0.5rem_minmax(0,1fr)_5.5rem_4.75rem] items-stretch border-b border-line text-left -outline-offset-2 hover:bg-sunk aria-[current=true]:bg-accent aria-[current=true]:text-accent-ink ${
+      className={`group ${COLUMNS} w-full items-center py-1.5 text-left text-sm -outline-offset-2 hover:bg-sunk aria-[current=true]:bg-sunk ${
         highlighted ? "bg-sunk" : ""
       }`}
     >
-      <span style={{ backgroundColor: color }} />
-      <span className="min-w-0 px-3 py-2">
-        <span className="block truncate font-mono text-sm font-bold">{flight.callsign}</span>
-        <span className={`block truncate text-xs ${emergency ? "font-bold text-danger" : "opacity-75"}`}>
+      <span style={{ color }}>
+        <PlaneIcon heading={flight.heading ?? 0} className="size-4.5 group-aria-[current=true]:text-accent" />
+      </span>
+      <span className="min-w-0">
+        <span className="block truncate font-mono font-bold group-aria-[current=true]:text-accent">
+          {flight.callsign}
+        </span>
+        <span className={`block truncate text-xs ${emergency ? "font-bold text-danger" : "text-muted"}`}>
           {emergency ?? flight.country ?? "Unknown country"}
         </span>
       </span>
-      <span className="flex items-center justify-end gap-1 border-l border-line px-2 text-xs tabular-nums">
+      <span className="whitespace-nowrap text-right tabular-nums">
         {Math.abs(rate) >= 300 && (
-          <span aria-label={rate > 0 ? "climbing" : "descending"}>{rate > 0 ? "↑" : "↓"}</span>
+          <span aria-label={rate > 0 ? "climbing" : "descending"} className="text-muted">
+            {rate > 0 ? "↑ " : "↓ "}
+          </span>
         )}
         {flight.onGround ? "Ground" : formatAltitude(flight.altitudeFt, settings.altitudeUnit)}
       </span>
-      <span className="flex items-center justify-end border-l border-line px-2 text-xs tabular-nums">
+      <span className="whitespace-nowrap text-right tabular-nums">
         {formatSpeed(flight.speedKts, settings.speedUnit)}
       </span>
     </button>
@@ -79,16 +88,17 @@ export function FlightsInView({
   onClearFilters: () => void;
 }) {
   const [sort, setSort] = useState<SortKey>("altitude");
+  const [reversed, setReversed] = useState(false);
   const sorted = useMemo(
     () =>
       flights
         .toSorted((a, b) => {
           const urgency =
             Number(emergencyLabel(b.squawk) !== null) - Number(emergencyLabel(a.squawk) !== null);
-          return urgency || SORTS[sort].compare(a, b);
+          return urgency || SORTS[sort].compare(a, b) * (reversed ? -1 : 1);
         })
         .slice(0, LIST_LENGTH),
-    [flights, sort],
+    [flights, sort, reversed],
   );
 
   if (sorted.length === 0) {
@@ -110,20 +120,27 @@ export function FlightsInView({
 
   return (
     <>
-      <label className="flex items-center justify-between border-b border-line bg-sunk px-4 py-1.5 text-xs text-muted">
-        Sort by
-        <select
-          value={sort}
-          onChange={(event) => setSort(event.target.value as SortKey)}
-          className="bg-sunk py-1 text-right text-xs text-ink"
-        >
-          {Object.entries(SORTS).map(([key, { label }]) => (
-            <option key={key} value={key}>
-              {label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div role="group" aria-label="Sort by" className={`${COLUMNS} border-b border-line pr-6 text-xs`}>
+        {(Object.keys(SORTS) as SortKey[]).map((key) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={sort === key}
+            onClick={() => {
+              setReversed(sort === key && !reversed);
+              setSort(key);
+            }}
+            className={`py-2 text-muted hover:text-ink aria-pressed:font-bold aria-pressed:text-ink ${
+              key === "callsign" ? "col-start-2 text-left" : "text-right"
+            }`}
+          >
+            {SORTS[key].label}
+            {sort === key && (
+              <span aria-hidden="true"> {reversed === (key === "callsign") ? "↓" : "↑"}</span>
+            )}
+          </button>
+        ))}
+      </div>
       <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {sorted.map((flight) => (
           <li key={flight.id}>
@@ -186,22 +203,11 @@ export function TrafficSummary({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
-      <p className="text-3xl font-bold">{formatCount(stats.airborne)}</p>
       <p className="text-sm text-muted">
-        aircraft in the air{filtersActive ? " that match your filters" : " in the live feed"}
+        <strong className="text-lg text-ink">{formatCount(stats.airborne)}</strong> aircraft in the air
+        {filtersActive ? " match your filters" : ""}: {formatCount(stats.climbing)} climbing and{" "}
+        {formatCount(stats.descending)} descending, at {formatSpeed(stats.speed, speedUnit)} on average.
       </p>
-      <dl className="mt-4 grid grid-cols-3 border-y border-line text-sm">
-        {[
-          ["Climbing", formatCount(stats.climbing)],
-          ["Descending", formatCount(stats.descending)],
-          ["Mean speed", formatSpeed(stats.speed, speedUnit)],
-        ].map(([label, value]) => (
-          <div key={label} className="border-line py-2 not-first:border-l not-first:pl-3">
-            <dt className="text-xs text-muted">{label}</dt>
-            <dd className="font-bold tabular-nums">{value}</dd>
-          </div>
-        ))}
-      </dl>
       <BarList
         title="By altitude"
         rows={stats.bands
@@ -227,14 +233,12 @@ function BarList({
   return (
     <section className="mt-6">
       <h3 className="mb-2 text-sm font-bold">{title}</h3>
-      <ul className="space-y-2">
+      <ul className="space-y-1.5 text-xs">
         {rows.map(({ label, total, color }) => (
-          <li key={label} className="text-xs">
-            <div className="mb-1 flex justify-between gap-3">
-              <span className="truncate">{label}</span>
-              <span className="tabular-nums text-muted">{formatCount(total)}</span>
-            </div>
-            <div className="h-2 rounded-r-xs" style={{ width: `${(total / most) * 100}%`, backgroundColor: color }} />
+          <li key={label} className="grid grid-cols-[6.5rem_minmax(0,1fr)_2.5rem] items-center gap-2">
+            <span className="truncate" title={label}>{label}</span>
+            <span className="h-3" style={{ width: `${(total / most) * 100}%`, backgroundColor: color }} />
+            <span className="text-right tabular-nums text-muted">{formatCount(total)}</span>
           </li>
         ))}
       </ul>

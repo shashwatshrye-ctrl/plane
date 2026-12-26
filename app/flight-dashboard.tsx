@@ -243,7 +243,7 @@ export default function FlightDashboard() {
         {detailsOpen && (
           <section
             aria-label="Flight details"
-            className="z-10 flex shrink-0 animate-rise flex-col border-t-3 border-accent bg-surface max-xl:h-[46%] xl:h-64"
+            className="z-10 flex shrink-0 flex-col border-t border-line bg-surface max-xl:h-[46%] xl:h-68"
           >
             {selected ? (
               <FlightDeck
@@ -318,7 +318,7 @@ function Notice({
   }
   if (feed.source === "adsblol" && !dismissed) {
     return (
-      <div role="status" className="panel pointer-events-auto ml-auto flex max-w-80 gap-2 py-2 pl-3 pr-1 text-xs text-muted max-xl:md:mt-12">
+      <div role="status" className="panel pointer-events-auto flex gap-2 py-2 pl-3 pr-1 text-xs text-muted md:hidden">
         <p>
           OpenSky isn’t answering, so coverage is partial: major hubs plus the area you zoom into.
         </p>

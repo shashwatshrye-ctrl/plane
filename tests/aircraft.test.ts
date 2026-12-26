@@ -178,3 +178,18 @@ test("long traces are thinned but keep the latest position", () => {
   assert.ok(track.length <= 401);
   assert.equal(track.at(-1)!.time, 4_999);
 });
+
+test("speeds no airliner could fly are treated as unknown", () => {
+  const speed = (kts: number, altitude: number, category = 4) => {
+    const row = fromOpenSky(STATE, 1010)!;
+    row[5] = altitude;
+    row[6] = kts;
+    row[12] = category;
+    return toFlight(row, 0).speedKts;
+  };
+  assert.equal(speed(1_053, 13_500), null);
+  assert.equal(speed(6, 34_000), null);
+  assert.equal(speed(6, 34_000, 10), 6, "balloons drift slowly");
+  assert.equal(speed(620, 38_000), 620, "jet stream tailwind");
+  assert.equal(speed(40, 1_200), 40);
+});
