@@ -27,7 +27,8 @@ export default function RouteSearch({
   useEffect(() => open(), [open]);
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col">
+    // Tall enough for the airport suggestions to open inside it.
+    <div className="flex min-h-104 flex-1 flex-col">
       <div className="relative space-y-2 p-4">
         <AirportField label="From" airports={search.airports} value={from} onChange={search.setFrom} />
         <AirportField label="To" airports={search.airports} value={to} onChange={search.setTo} />
@@ -55,7 +56,7 @@ function Results({ search, settings, selectedId, complete, onSelectFlight }: Rou
   const message = search.airportsFailed
     ? "The airport list didn’t load."
     : !search.active
-      ? "Pick one airport or both. Leave To empty to see everything that took off from From."
+      ? "Fill in one airport or both. With only From, you get every flight that left there."
       : search.loading
         ? "Looking up routes…"
         : search.failed
@@ -84,7 +85,7 @@ function Results({ search, settings, selectedId, complete, onSelectFlight }: Rou
           : `${results.length} in the air ${between}.`}
         {!complete && " Still loading parts of the world."}
       </p>
-      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
         {results.map(({ flight, origin, destination }) => (
           <li key={flight.id}>
             <FlightRow

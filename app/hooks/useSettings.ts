@@ -6,7 +6,7 @@ import type { Settings } from "../components/types";
 const STORAGE_KEY = "plane-tracker:settings";
 
 const defaults = (): Settings => ({
-  mapType: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
+  mapType: "light",
   altitudeUnit: "ft",
   speedUnit: "kts",
   colorByAltitude: true,

@@ -77,34 +77,20 @@ export default function MapTools(props: MapToolsProps) {
   const toggle = (name: Menu) => setMenu((current) => (current === name ? null : name));
 
   return (
-    <div ref={rootRef} className="z-10 shrink-0 max-md:relative md:absolute md:left-3 md:top-3">
-      <div
-        role="toolbar"
-        aria-label="Map tools"
-        className="flex bg-surface max-md:h-14 max-md:border-t max-md:border-line md:panel md:divide-x md:divide-line"
-      >
-        <ToolButton icon="list" active={props.listOpen} onClick={props.onToggleList} phoneOnly>
-          Flights
-        </ToolButton>
-        <ToolButton icon="filter" active={menu === "filters"} expanded={menu === "filters"} badge={activeFilterCount} onClick={() => toggle("filters")}>
-          Filters
-        </ToolButton>
-        <ToolButton icon="globe" active={menu === "places"} expanded={menu === "places"} onClick={() => toggle("places")}>
-          Go to
-        </ToolButton>
-        <ToolButton icon="rain" active={showWeather} onClick={props.onToggleWeather}>
-          Rain
-        </ToolButton>
-        <ToolButton icon="display" active={menu === "display"} expanded={menu === "display"} onClick={() => toggle("display")}>
-          Display
-        </ToolButton>
+    <div ref={rootRef} className="pointer-events-auto relative max-md:static">
+      <div role="toolbar" aria-label="Map tools" aria-orientation="vertical" className="panel flex flex-col p-1">
+        <ToolButton icon="list" label="Flight list" pressed={props.listOpen} onClick={props.onToggleList} />
+        <ToolButton icon="filter" label="Filters" expanded={menu === "filters"} badge={activeFilterCount} onClick={() => toggle("filters")} />
+        <ToolButton icon="globe" label="Go to a place" expanded={menu === "places"} onClick={() => toggle("places")} />
+        <ToolButton icon="rain" label="Rain radar" pressed={showWeather} onClick={props.onToggleWeather} />
+        <ToolButton icon="layers" label="Map and units" expanded={menu === "display"} onClick={() => toggle("display")} />
       </div>
 
       {menu && (
         <div
           role="group"
-          aria-label={menu === "filters" ? "Filters" : menu === "places" ? "Go to" : "Display"}
-          className="panel absolute max-h-[min(32rem,calc(100dvh-9rem))] overflow-y-auto p-4 max-md:inset-x-2 max-md:bottom-full max-md:mb-2 md:left-0 md:top-full md:mt-2 md:w-88"
+          aria-label={menu === "filters" ? "Filters" : menu === "places" ? "Go to a place" : "Map and units"}
+          className="panel absolute z-30 max-h-[min(34rem,calc(100dvh-6rem))] overflow-y-auto p-5 max-md:inset-x-3 max-md:bottom-3 md:bottom-0 md:right-full md:mr-3 md:w-84"
         >
           {menu === "filters" && <FilterMenu {...props} />}
           {menu === "places" && (
@@ -122,51 +108,44 @@ export default function MapTools(props: MapToolsProps) {
   );
 }
 
-function ToolButton({
+export function ToolButton({
   icon,
-  active,
+  label,
+  pressed,
   expanded,
   badge = 0,
-  phoneOnly = false,
   onClick,
-  children,
 }: {
   icon: IconName;
-  active: boolean;
-  /** Set for buttons that open a menu; the others are plain on/off toggles. */
+  label: string;
+  /** For on/off buttons. */
+  pressed?: boolean;
+  /** For buttons that open a menu. */
   expanded?: boolean;
   badge?: number;
-  phoneOnly?: boolean;
   onClick: () => void;
-  children: string;
 }) {
   return (
     <button
       type="button"
       onClick={onClick}
-      aria-pressed={expanded === undefined ? active : undefined}
+      aria-label={badge ? `${label}, ${badge} active` : label}
+      title={label}
+      aria-pressed={pressed}
       aria-expanded={expanded}
-      className={`relative flex items-center justify-center gap-1 text-xs -outline-offset-2 max-md:flex-1 max-md:flex-col md:h-10 md:gap-2 md:px-3.5 md:text-sm ${
-        phoneOnly ? "md:hidden" : ""
-      } ${
-        !active ? "hover:bg-sunk" : expanded ? "bg-sunk" : "bg-ink text-surface"
-      }`}
+      className="relative grid size-10 place-items-center rounded-2xl hover:bg-sunk aria-expanded:bg-sunk aria-pressed:bg-ink aria-pressed:text-surface"
     >
-      <Icon name={icon} className="size-5 md:hidden" />
-      {children}
+      <Icon name={icon} className="size-5" />
       {badge > 0 && (
-        <span
-          className="grid h-4 min-w-4 place-items-center rounded-full px-1 text-[11px] font-bold max-md:absolute max-md:right-2 max-md:top-1 bg-accent text-accent-ink"
-        >
+        <span aria-hidden="true" className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded-full bg-ink text-[10px] font-bold text-surface">
           {badge}
-          <span className="sr-only"> active</span>
         </span>
       )}
     </button>
   );
 }
 
-/** A colour tape with the limits written under the edges they belong to. */
+/** A colour strip with the limits written under the edges they belong to. */
 export function AltitudeLegend({ settings }: { settings: Settings }) {
   const { altitude } = mapPalette(settings.mapType);
   const unit = settings.altitudeUnit;
@@ -174,11 +153,11 @@ export function AltitudeLegend({ settings }: { settings: Settings }) {
     <div
       role="img"
       aria-label="Colour scale for altitude"
-      className="panel flex w-fit items-end gap-1 px-2 py-1.5 text-[11px] leading-none tabular-nums text-muted"
+      className="panel flex w-fit items-end rounded-xl! px-3 py-2 text-[11px] leading-none tabular-nums text-muted"
     >
       {altitude.map((color, index) => (
-        <span key={color} className="-mr-1 w-9">
-          <span className="mb-1 block h-2" style={{ backgroundColor: color }} />
+        <span key={color} className="w-8">
+          <span className="mb-1.5 block h-1.5" style={{ backgroundColor: color }} />
           {formatCount(Math.round(convertAltitude(ALTITUDE_BANDS[index], unit) / 1000))}
         </span>
       ))}
@@ -236,7 +215,7 @@ function FilterMenu({
         <select
           value={filters.country}
           onChange={(event) => onFiltersChange({ country: event.target.value })}
-          className="field w-44 px-2 py-1.5"
+          className="field h-9 w-44 px-2"
         >
           <option value="">Any country</option>
           {countries.map(([country, total]) => (
@@ -264,7 +243,7 @@ function FilterMenu({
           type="button"
           disabled={activeFilterCount === 0}
           onClick={() => onFiltersChange(DEFAULT_FILTERS)}
-          className="font-bold underline underline-offset-2 hover:no-underline disabled:text-muted disabled:no-underline"
+          className="h-9 rounded-full bg-sunk px-4 enabled:hover:bg-line disabled:text-muted"
         >
           Clear filters
         </button>
@@ -294,7 +273,7 @@ function PlacesMenu({ onGoTo }: { onGoTo: (center: LatLng, zoom: number) => void
       <button
         type="button"
         onClick={goToMyLocation}
-        className="col-span-2 flex items-center gap-2 px-3 py-2 text-left font-bold hover:bg-sunk"
+        className="col-span-2 flex items-center gap-2 rounded-xl px-3 py-2.5 text-left font-bold hover:bg-sunk"
       >
         <Icon name="locate" /> Near me
       </button>
@@ -308,7 +287,7 @@ function PlacesMenu({ onGoTo }: { onGoTo: (center: LatLng, zoom: number) => void
           key={name}
           type="button"
           onClick={() => onGoTo(center, zoom)}
-          className="px-3 py-2 text-left hover:bg-sunk"
+          className="rounded-xl px-3 py-2.5 text-left hover:bg-sunk"
         >
           {name}
         </button>
@@ -366,11 +345,11 @@ function Choice<Value extends string>({
   return (
     <fieldset>
       <legend className="mb-1.5 text-muted">{label}</legend>
-      <div className="field flex p-0.5">
+      <div className="field flex p-1">
         {options.map(([option, name]) => (
           <label
             key={option}
-            className="flex-1 cursor-pointer rounded-xs py-1.5 text-center text-muted hover:text-ink has-checked:bg-ink has-checked:font-bold has-checked:text-surface has-focus-visible:outline-2 has-focus-visible:outline-accent"
+            className="flex-1 cursor-pointer rounded-lg py-1.5 text-center text-muted hover:text-ink has-checked:bg-surface has-checked:font-bold has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-ink"
           >
             <input
               type="radio"

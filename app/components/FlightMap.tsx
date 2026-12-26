@@ -5,27 +5,26 @@ import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "reac
 import { mapPalette } from "../lib/altitudeScale";
 import type { LatLng } from "../lib/geo";
 import { AircraftCanvas, type RouteOverlay } from "./AircraftCanvas";
+import { tintedTiles } from "./tintedTiles";
 import type { Flight, MapType, Settings } from "./types";
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
 const ESRI_CREDIT = 'Map &copy; <a href="https://www.esri.com">Esri</a>';
 
-const BASE_LAYERS: Record<MapType, { base: string; labels: string | null; nativeZoom: number }> = {
-  dark: {
-    base: `${ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
-    labels: `${ESRI}/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
-    nativeZoom: 16,
-  },
+const GREY = `${ESRI}/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`;
+
+const BASE_LAYERS: Record<MapType, { base: (options: L.GridLayerOptions) => L.GridLayer; labels: string }> = {
   light: {
-    // Place names are part of this one.
-    base: `${ESRI}/World_Topo_Map/MapServer/tile/{z}/{y}/{x}`,
-    labels: null,
-    nativeZoom: 16,
+    base: (options) => tintedTiles(GREY, "day", options),
+    labels: `${ESRI}/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
+  },
+  dark: {
+    base: (options) => tintedTiles(GREY, "night", options),
+    labels: `${ESRI}/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
   },
   satellite: {
-    base: `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
+    base: (options) => L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, options),
     labels: `${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`,
-    nativeZoom: 18,
   },
 };
 
@@ -64,6 +63,19 @@ interface FlightMapProps {
 /** Longitude of the world copy closest to what is on screen now. */
 function nearestCopy(map: L.Map, lon: number) {
   return lon + 360 * Math.round((map.getCenter().lng - lon) / 360);
+}
+
+/** The part of the map the flight card leaves free. */
+function clearArea(map: L.Map) {
+  const { x, y } = map.getSize();
+  const area = x < 768 ? { left: 0, bottom: 270 } : { left: 416, bottom: 0 };
+  return { ...area, center: L.point((area.left + x) / 2, (y - area.bottom) / 2) };
+}
+
+/** Where the map has to be centred for a place to appear in the clear area. */
+function centerFor(map: L.Map, position: LatLng, zoom: number) {
+  const shift = map.getSize().divideBy(2).subtract(clearArea(map).center);
+  return map.unproject(map.project(position, zoom).add(shift), zoom);
 }
 
 export default function FlightMap({
@@ -157,18 +169,8 @@ export default function FlightMap({
     // Rain gets its own pane so the chart tint does not change its colours.
     map.createPane("rain").style.zIndex = "250";
 
-    // Opening the flight deck shrinks the map; keep the flight in what is left.
     map.on("zoomend dragstart", () => (flyingRef.current = false));
-    const observer = new ResizeObserver(() => {
-      map.invalidateSize({ pan: false });
-      const position = aircraft.selectedPosition();
-      if (!position || flyingRef.current) return;
-      map.panInside([position[0], nearestCopy(map, position[1])], {
-        paddingTopLeft: [70, 70],
-        // Clears the altitude legend in the bottom corner.
-        paddingBottomRight: [70, 130],
-      });
-    });
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
     observer.observe(containerRef.current!);
     setInstance({ map, aircraft });
 
@@ -182,12 +184,10 @@ export default function FlightMap({
 
   useEffect(() => {
     if (!instance) return;
-    const { base, labels, nativeZoom } = BASE_LAYERS[mapType];
-    const options = { maxZoom: 16, maxNativeZoom: nativeZoom, attribution: ESRI_CREDIT };
-    const layers = [
-      L.tileLayer(base, { ...options, zIndex: 1 }).addTo(instance.map),
-      ...(labels ? [L.tileLayer(labels, { ...options, zIndex: 2 }).addTo(instance.map)] : []),
-    ];
+    const { base, labels } = BASE_LAYERS[mapType];
+    const options = { maxZoom: 16, maxNativeZoom: 16, attribution: ESRI_CREDIT };
+    const layers = [base({ ...options, zIndex: 1 }), L.tileLayer(labels, { ...options, zIndex: 2 })];
+    layers.forEach((layer) => layer.addTo(instance.map));
     return () => layers.forEach((layer) => layer.remove());
   }, [instance, mapType]);
 
@@ -246,6 +246,19 @@ export default function FlightMap({
     [instance, selectedId, colorByAltitude, showLabels, mapType],
   );
 
+  // A flight picked on the map may be where its card opens; move it clear.
+  useEffect(() => {
+    if (!instance || !selectedId || flyingRef.current) return;
+    const { map, aircraft } = instance;
+    const position = aircraft.selectedPosition();
+    if (!position) return;
+    const { left, bottom } = clearArea(map);
+    map.panInside([position[0], nearestCopy(map, position[1])], {
+      paddingTopLeft: [left + 50, 90],
+      paddingBottomRight: [80, bottom + 60],
+    });
+  }, [instance, selectedId]);
+
   useEffect(() => {
     if (!instance || !following) return;
     const { map, aircraft } = instance;
@@ -257,7 +270,7 @@ export default function FlightMap({
     aircraft.onSelectedMove(([lat, lon]) => {
       if (zooming) return;
       const target = map.latLngToContainerPoint([lat, nearestCopy(map, lon)]);
-      const offset = target.subtract(map.getSize().divideBy(2));
+      const offset = target.subtract(clearArea(map).center);
       if (Math.abs(offset.x) >= 1 || Math.abs(offset.y) >= 1) {
         map.panBy(offset, { animate: false });
       }
@@ -282,7 +295,13 @@ export default function FlightMap({
         if (!instance) return;
         flyingRef.current = animate;
         const lon = b[1] + 360 * Math.round((a[1] - b[1]) / 360);
-        instance.map.flyToBounds([a, [b[0], lon]], { padding: [60, 60], maxZoom: 9, animate, duration: 1 });
+        instance.map.flyToBounds([a, [b[0], lon]], {
+          paddingTopLeft: [clearArea(instance.map).left + 60, 100],
+          paddingBottomRight: [90, 60],
+          maxZoom: 9,
+          animate,
+          duration: 1,
+        });
       },
       focusFlight(flight) {
         if (!instance) return;
@@ -290,7 +309,7 @@ export default function FlightMap({
         const [lat, lon] = aircraft.positionOf(flight);
         const zoom = Math.max(map.getZoom(), 7);
         flyingRef.current = animate;
-        map.flyTo([lat, nearestCopy(map, lon)], zoom, { animate, duration: 0.9 });
+        map.flyTo(centerFor(map, [lat, nearestCopy(map, lon)], zoom), zoom, { animate, duration: 0.9 });
       },
     };
   }, [instance]);

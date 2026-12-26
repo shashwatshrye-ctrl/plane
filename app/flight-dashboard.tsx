@@ -2,11 +2,10 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CockpitHudModal from "./components/CockpitHudModal";
-import FlightDeck, { MissingFlight } from "./components/FlightDeck";
+import FlightCard, { MissingFlight } from "./components/FlightCard";
 import FlightMap, { type FlightMapHandle, type ViewState } from "./components/FlightMap";
-import { Icon, type IconName } from "./components/Icon";
-import MapTools, { AltitudeLegend } from "./components/MapTools";
-import Sidebar from "./components/Sidebar";
+import MapTools, { AltitudeLegend, ToolButton } from "./components/MapTools";
+import SearchPanel from "./components/SearchPanel";
 import {
   ALTITUDE_LIMIT,
   DEFAULT_FILTERS,
@@ -18,6 +17,7 @@ import { useFlightDetails } from "./hooks/useFlightDetails";
 import { useLiveFlights, type MapView } from "./hooks/useLiveFlights";
 import { useRouteSearch } from "./hooks/useRouteSearch";
 import { useSettings } from "./hooks/useSettings";
+import { formatAge, formatCount } from "./lib/format";
 import { dropSpikes, joinTrack, matchesFilters } from "./lib/aircraft";
 import { fillGaps, greatCircle, routeProgress, type LatLng } from "./lib/geo";
 
@@ -42,6 +42,8 @@ export default function FlightDashboard() {
   const [lastSeen, setLastSeen] = useState<Flight | null>(null);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
   const [listOpen, setListOpen] = useState(false);
+  /** The flight was picked from the list, so closing it goes back there. */
+  const [fromList, setFromList] = useState(false);
   const [following, setFollowing] = useState(false);
   const [cockpitOpen, setCockpitOpen] = useState(false);
   const [showWeather, setShowWeather] = useState(false);
@@ -132,7 +134,9 @@ export default function FlightDashboard() {
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
     setFollowing(false);
+    setFromList(false);
     if (id === null) setCockpitOpen(false);
+    else setListOpen(false);
     const url = new URL(window.location.href);
     if (id) url.searchParams.set("flight", id);
     else url.searchParams.delete("flight");
@@ -143,7 +147,7 @@ export default function FlightDashboard() {
   const selectAndShow = useCallback(
     (flight: Flight) => {
       select(flight.id);
-      setListOpen(false);
+      setFromList(true);
       mapRef.current?.focusFlight(flight);
     },
     [select],
@@ -180,73 +184,72 @@ export default function FlightDashboard() {
     viewRef.current = { ...next.center, zoom: next.zoom };
     setView(next);
   }, []);
+  const closeCard = () => {
+    select(null);
+    setListOpen(fromList);
+  };
   const stopFollowing = useCallback(() => setFollowing(false), []);
 
   return (
     <div
       data-theme={settings.mapType === "light" ? "day" : "night"}
-      className="relative flex h-dvh flex-col overflow-hidden bg-surface text-ink md:flex-row"
+      className="relative h-dvh overflow-hidden text-ink"
     >
       <h1 className="sr-only">Plane Tracker</h1>
-      <Sidebar
-        feed={feed}
-        airborneCount={airborneCount}
-        flightsInView={inView}
-        flights={filtered}
-        filtersActive={activeFilterCount > 0}
-        routeSearch={routeSearch}
-        selectedId={selectedId}
-        settings={settings}
-        refreshing={refreshing}
-        open={listOpen}
-        onOpenChange={setListOpen}
-        onRefresh={refresh}
-        onSelectFlight={selectAndShow}
-        onClearFilters={() => setFilters(DEFAULT_FILTERS)}
-        onHome={() => {
-          select(null);
-          goTo([30, 15], isWide() ? 3 : 2);
-        }}
-      />
+      <main>
+        <FlightMap
+          ref={mapRef}
+          flights={onMap}
+          selectedId={selectedId}
+          overlay={overlay}
+          settings={settings}
+          showWeather={showWeather}
+          following={following && liveFlight !== null}
+          onSelect={select}
+          onViewChange={handleViewChange}
+          onFollowEnd={stopFollowing}
+          onWeatherStatus={setWeatherStatus}
+        />
+      </main>
 
-      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
-        <div className="relative min-h-0 flex-1">
-          <FlightMap
-            ref={mapRef}
-            flights={onMap}
-            selectedId={selectedId}
-            overlay={overlay}
-            settings={settings}
-            showWeather={showWeather}
-            following={following && liveFlight !== null}
-            onSelect={select}
-            onViewChange={handleViewChange}
-            onFollowEnd={stopFollowing}
-            onWeatherStatus={setWeatherStatus}
-          />
-          <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 pb-7">
-            <Notice feed={feed} onRetry={refresh} />
-            <div className="mt-auto flex items-end justify-between gap-3">
-              <div className="space-y-2 max-md:invisible">
-                {showWeather && weatherStatus && (
-                  <p role="status" className="panel w-fit px-2.5 py-1 text-xs text-muted">
-                    {weatherStatus}
-                  </p>
-                )}
-                {settings.colorByAltitude && <AltitudeLegend settings={settings} />}
-              </div>
-              <MapControls map={mapRef} />
-            </div>
-          </div>
-        </div>
-
-        {detailsOpen && (
+      <div className="pointer-events-none absolute inset-x-3 bottom-6 top-3 z-20 flex flex-col gap-2 md:bottom-4 md:left-4 md:right-auto md:top-4 md:w-96">
+        <SearchPanel
+          feed={feed}
+          flightsInView={inView}
+          flights={filtered}
+          filtersActive={activeFilterCount > 0}
+          routeSearch={{
+            ...routeSearch,
+            // A new route takes over the map from whichever flight was open.
+            setFrom: (airport) => {
+              select(null);
+              routeSearch.setFrom(airport);
+            },
+            setTo: (airport) => {
+              select(null);
+              routeSearch.setTo(airport);
+            },
+          }}
+          selectedId={selectedId}
+          settings={settings}
+          open={listOpen}
+          onOpenChange={setListOpen}
+          onSelectFlight={selectAndShow}
+          onClearFilters={() => setFilters(DEFAULT_FILTERS)}
+          onHome={() => {
+            select(null);
+            setListOpen(false);
+            routeSearch.clear();
+            goTo([30, 15], isWide() ? 3 : 2);
+          }}
+        />
+        {detailsOpen && !listOpen && (
           <section
             aria-label="Flight details"
-            className="z-10 flex shrink-0 flex-col border-t border-line bg-surface max-xl:h-[46%] xl:h-68"
+            className="panel pointer-events-auto mt-auto flex min-h-0 flex-col overflow-hidden max-md:max-h-[65%]"
           >
             {selected ? (
-              <FlightDeck
+              <FlightCard
                 key={selected.id}
                 flight={selected}
                 signalLost={!liveFlight}
@@ -256,7 +259,7 @@ export default function FlightDashboard() {
                 track={track}
                 settings={settings}
                 isFollowing={following}
-                onClose={() => select(null)}
+                onClose={closeCard}
                 onCenter={() => mapRef.current?.focusFlight(selected)}
                 onToggleFollow={() => setFollowing((on) => !on)}
                 onOpenCockpit={() => setCockpitOpen(true)}
@@ -266,25 +269,45 @@ export default function FlightDashboard() {
             )}
           </section>
         )}
+      </div>
 
-        <MapTools
-          listOpen={listOpen}
-          onToggleList={() => setListOpen((open) => !open)}
-          filters={filters}
-          activeFilterCount={activeFilterCount}
-          onFiltersChange={(change) => setFilters((current) => ({ ...current, ...change }))}
-          countries={countries}
-          matchCount={filtered.length}
-          settings={settings}
-          onSettingsChange={updateSettings}
-          showWeather={showWeather}
-          onToggleWeather={() => setShowWeather((shown) => !shown)}
-          onGoTo={(center, zoom) => {
-            setListOpen(false);
-            goTo(center, zoom);
-          }}
-        />
-      </main>
+      <div className={`pointer-events-none absolute right-3 top-[4.25rem] z-10 flex flex-col items-end gap-2 md:right-4 md:top-4 ${listOpen ? "max-md:hidden" : ""}`}>
+        <FeedStatus feed={feed} count={airborneCount} refreshing={refreshing} onRefresh={refresh} />
+        {showWeather && weatherStatus && (
+          <p role="status" className="panel rounded-full! px-4 py-2 text-xs text-muted">
+            {weatherStatus}
+          </p>
+        )}
+      </div>
+
+      {settings.colorByAltitude && (
+        <div className="absolute bottom-7 right-20 z-10 max-lg:hidden">
+          <AltitudeLegend settings={settings} />
+        </div>
+      )}
+
+      <div className={`pointer-events-none absolute right-3 top-28 z-30 flex flex-col gap-2 max-md:static md:bottom-7 md:right-4 md:top-auto ${listOpen ? "max-md:hidden" : ""}`}>
+        <div className="max-md:absolute max-md:right-3 max-md:top-[7.25rem] max-md:z-10">
+          <MapTools
+            listOpen={listOpen}
+            onToggleList={() => setListOpen((open) => !open)}
+            filters={filters}
+            activeFilterCount={activeFilterCount}
+            onFiltersChange={(change) => setFilters((current) => ({ ...current, ...change }))}
+            countries={countries}
+            matchCount={filtered.length}
+            settings={settings}
+            onSettingsChange={updateSettings}
+            showWeather={showWeather}
+            onToggleWeather={() => setShowWeather((shown) => !shown)}
+            onGoTo={(center, zoom) => {
+              setListOpen(false);
+              goTo(center, zoom);
+            }}
+          />
+        </div>
+        <ZoomControls map={mapRef} />
+      </div>
 
       {cockpitOpen && selected && (
         <CockpitHudModal
@@ -297,56 +320,78 @@ export default function FlightDashboard() {
   );
 }
 
-function Notice({
+function FeedStatus({
   feed,
-  onRetry,
+  count,
+  refreshing,
+  onRefresh,
 }: {
   feed: ReturnType<typeof useLiveFlights>["feed"];
-  onRetry: () => void;
+  count: number;
+  refreshing: boolean;
+  onRefresh: () => void;
 }) {
-  if (feed.failed && feed.snapshotAt === null) {
-    return (
-      <div role="alert" className="panel pointer-events-auto mx-auto max-w-sm px-4 py-3 text-sm md:mt-12">
-        <p className="font-bold">Live flights could not be loaded</p>
-        <p className="mt-0.5 text-muted">The data source isn’t answering. Trying again automatically.</p>
-        <button type="button" onClick={onRetry} className="mt-2 font-bold underline underline-offset-2 hover:no-underline">
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  if (feed.snapshotAt === null) {
+    return feed.failed ? (
+      <div role="alert" className="panel pointer-events-auto max-w-72 p-4 text-sm">
+        <p className="font-bold">Flights didn’t load</p>
+        <p className="mt-1 text-muted">The position feed isn’t answering. The next try is automatic.</p>
+        <button type="button" onClick={onRefresh} className="mt-3 h-9 rounded-full bg-sunk px-4 hover:bg-line">
           Try now
         </button>
       </div>
+    ) : (
+      <p role="status" className="panel rounded-full! px-4 py-2.5 text-sm text-muted">
+        Loading flights…
+      </p>
     );
   }
-  return null;
+
+  const age = (now - feed.snapshotAt) / 1000;
+  const delayed = feed.failed || feed.stale || age > 120;
+  const updated = `Updated ${formatAge(age)}`;
+  return (
+    <button
+      type="button"
+      onClick={onRefresh}
+      disabled={refreshing}
+      title={`${updated}. Click to refresh.`}
+      className="panel pointer-events-auto flex h-10 items-center gap-2 rounded-full! px-4 text-sm md:h-12"
+    >
+      <span className={`size-2 rounded-full ${delayed ? "bg-danger" : "bg-good"} ${refreshing ? "animate-pulse" : ""}`} />
+      <span>
+        <strong className="tabular-nums">{formatCount(count)}</strong> in the air
+      </span>
+      {feed.loaded < 1 ? (
+        <span className="text-muted">{Math.round(feed.loaded * 100)}% loaded</span>
+      ) : (
+        delayed && <span className="text-danger">{updated}</span>
+      )}
+    </button>
+  );
 }
 
-function MapControls({ map }: { map: React.RefObject<FlightMapHandle | null> }) {
-  const buttons: [IconName, string, () => void][] = [
-    ["plus", "Zoom in", () => map.current?.zoomIn()],
-    ["minus", "Zoom out", () => map.current?.zoomOut()],
-  ];
-  if (document.fullscreenEnabled) {
-    buttons.push([
-      "expand",
-      "Full screen",
-      () => {
-        if (document.fullscreenElement) void document.exitFullscreen();
-        else void document.documentElement.requestFullscreen();
-      },
-    ]);
-  }
+function ZoomControls({ map }: { map: React.RefObject<FlightMapHandle | null> }) {
   return (
-    <div className="panel pointer-events-auto flex flex-col divide-y divide-line overflow-hidden max-md:mb-1">
-      {buttons.map(([icon, label, onClick]) => (
-        <button
-          key={label}
-          type="button"
-          onClick={onClick}
-          aria-label={label}
-          title={label}
-          className="grid size-10 place-items-center -outline-offset-2 hover:bg-sunk"
-        >
-          <Icon name={icon} />
-        </button>
-      ))}
+    <div className="panel pointer-events-auto flex flex-col p-1 max-md:hidden">
+      <ToolButton icon="plus" label="Zoom in" onClick={() => map.current?.zoomIn()} />
+      <ToolButton icon="minus" label="Zoom out" onClick={() => map.current?.zoomOut()} />
+      {document.fullscreenEnabled && (
+        <ToolButton
+          icon="expand"
+          label="Full screen"
+          onClick={() => {
+            if (document.fullscreenElement) void document.exitFullscreen();
+            else void document.documentElement.requestFullscreen();
+          }}
+        />
+      )}
     </div>
   );
 }

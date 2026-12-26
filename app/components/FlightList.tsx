@@ -22,7 +22,7 @@ const SORTS = {
 };
 type SortKey = keyof typeof SORTS;
 
-const COLUMNS = "grid grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_4.25rem_3.25rem] gap-x-2 px-4";
+const COLUMNS = "grid grid-cols-[1.25rem_minmax(0,1fr)_4rem_4rem_2.75rem] gap-x-2 px-3";
 
 /** The icon is the one on the map: same colour, same heading. */
 export function FlightRow({
@@ -50,24 +50,24 @@ export function FlightRow({
     <button
       type="button"
       {...button}
-      className={`group ${COLUMNS} w-full items-center py-1.5 text-left text-sm -outline-offset-2 hover:bg-sunk aria-[current=true]:bg-accent aria-[current=true]:text-accent-ink ${
+      className={`group ${COLUMNS} w-full items-center rounded-xl py-2 text-left text-sm -outline-offset-2 hover:bg-sunk aria-[current=true]:bg-sunk ${
         highlighted ? "bg-sunk" : ""
       }`}
     >
-      <span style={{ color }} className="group-aria-[current=true]:text-accent-ink!">
+      <span style={{ color }} className="group-aria-[current=true]:text-accent!">
         <PlaneIcon heading={flight.heading ?? 0} className="size-4.5" />
       </span>
       <span className="min-w-0">
         <span className="block truncate font-bold">
           {flight.callsign}
         </span>
-        <span className={`block truncate text-xs ${emergency ? "font-bold text-danger" : "text-muted"} group-aria-[current=true]:text-accent-ink`}>
+        <span className={`block truncate text-xs ${emergency ? "font-bold text-danger" : "text-muted"}`}>
           {emergency ?? note ?? flight.country ?? "Unknown country"}
         </span>
       </span>
       <span className="min-w-0">
         <span className="block truncate">{flight.typeCode ?? categoryName(flight.category) ?? "—"}</span>
-        <span className="block truncate text-xs text-muted group-aria-[current=true]:text-accent-ink">{flight.registration}</span>
+        <span className="block truncate text-xs text-muted">{flight.registration}</span>
       </span>
       <span className="whitespace-nowrap text-right tabular-nums">
         {Math.abs(rate) >= 300 && (
@@ -107,7 +107,7 @@ export function ColumnHeads({
     speed: settings.speedUnit,
   };
   return (
-    <div role="group" aria-label="Columns" className={`${COLUMNS} border-b border-line pr-6 text-xs`}>
+    <div role="group" aria-label="Columns" className={`${COLUMNS} mx-2 border-b border-line pr-5 text-xs`}>
       {(Object.keys(SORTS) as SortKey[]).map((key) => {
         const alphabetical = key === "callsign" || key === "aircraft";
         return (
@@ -193,7 +193,7 @@ export function FlightsInView({
           setSort(key);
         }}
       />
-      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
         {sorted.map((flight) => (
           <li key={flight.id}>
             <FlightRow
@@ -289,7 +289,7 @@ function BarList({
         {rows.map(({ label, total, color }) => (
           <li key={label} className="grid grid-cols-[6.5rem_minmax(0,1fr)_2.5rem] items-center gap-2">
             <span className="truncate" title={label}>{label}</span>
-            <span className="h-3" style={{ width: `${(total / most) * 100}%`, backgroundColor: color }} />
+            <span className="h-2.5 rounded-full" style={{ width: `${(total / most) * 100}%`, backgroundColor: color }} />
             <span className="text-right tabular-nums text-muted">{formatCount(total)}</span>
           </li>
         ))}

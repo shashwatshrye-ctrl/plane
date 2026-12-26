@@ -6,8 +6,6 @@ import {
   convertAltitude,
   formatAltitude,
   formatCount,
-  formatDistance,
-  formatDuration,
 } from "../lib/format";
 import { distanceKm, routeProgress } from "../lib/geo";
 import { PlaneIcon } from "./Icon";
@@ -23,8 +21,6 @@ interface VerticalProfileProps {
   route: FlightRoute | null;
   track: TrackPoint[];
   settings: Settings;
-  /** False when the aircraft has landed or left the feed: no arrival estimate. */
-  moving: boolean;
 }
 
 /**
@@ -37,9 +33,8 @@ export default function VerticalProfile({
   route,
   track,
   settings,
-  moving,
 }: VerticalProfileProps) {
-  const { altitudeUnit, speedUnit } = settings;
+  const { altitudeUnit } = settings;
   const tintId = useId();
   const palette = mapPalette(settings.mapType);
   const [hovered, setHovered] = useState<number | null>(null);
@@ -74,24 +69,15 @@ export default function VerticalProfile({
     const x = (km: number) => ((gap + km) / total) * WIDTH;
     const y = (feet: number) => HEIGHT - (feet / top) * HEIGHT;
     return {
-      progress,
       top,
-      flownKm: gap + flown,
       points: known.map(({ point, km, feet }) => ({ ...point, feet, x: x(km), y: y(feet) })),
       now: { x: x(flown), y: y(flight.altitudeFt ?? 0) },
     };
   }, [flight, route, track, altitudeUnit]);
 
-  const { progress, points, now, top } = chart;
+  const { points, now, top } = chart;
   const line = [...points, now].map(({ x, y }) => `${x.toFixed(1)},${y.toFixed(1)}`).join(" ");
   const hover = hovered === null ? null : points[Math.min(hovered, points.length - 1)];
-  // Speed during the climb says nothing about a long flight's arrival time.
-  const steady = (flight.speedKts ?? 0) >= 250 || (progress?.remainingKm ?? 0) < 200;
-  const minutes =
-    progress && moving && steady && flight.speedKts
-      ? (progress.remainingKm / (flight.speedKts * 1.852)) * 60
-      : null;
-
   function onPointerMove(event: React.PointerEvent<HTMLDivElement>) {
     if (!points.length) return;
     const box = event.currentTarget.getBoundingClientRect();
@@ -104,24 +90,18 @@ export default function VerticalProfile({
   }
 
   return (
-    <figure className="flex h-full min-h-36 flex-col">
+    <figure className="flex h-36 flex-col">
       <figcaption className="flex justify-between gap-4 text-xs text-muted">
-        <span>{formatDistance(progress?.flownKm ?? chart.flownKm, speedUnit)} {progress ? "from origin" : "tracked"}</span>
-        {hover ? (
-          <span className="tabular-nums text-ink">
-            {formatAltitude(hover.feet, altitudeUnit)} at {clock(hover.time)} UTC
-          </span>
-        ) : progress ? (
-          <span>
-            {formatDistance(progress.remainingKm, speedUnit)} to go
-            {minutes !== null &&
-              (minutes < 1 ? ", arriving" : `, about ${formatDuration(minutes)}`)}
-          </span>
-        ) : null}
+        <span>Altitude so far</span>
+        <span className="tabular-nums">
+          {hover
+            ? `${formatAltitude(hover.feet, altitudeUnit)} at ${clock(hover.time)} UTC`
+            : points.length > 1 && `Tracked since ${clock(points[0].time)} UTC`}
+        </span>
       </figcaption>
 
       <div
-        className="relative ml-12 mt-3 min-h-20 flex-1 touch-pan-y border-b border-ink"
+        className="relative ml-11 mt-3 min-h-20 flex-1 touch-pan-y border-b border-line"
         onPointerMove={onPointerMove}
         onPointerLeave={() => setHovered(null)}
       >
@@ -165,8 +145,8 @@ export default function VerticalProfile({
               <polyline
                 points={line}
                 fill="none"
-                stroke="var(--ink)"
-                strokeWidth={1.5}
+                stroke="var(--accent)"
+                strokeWidth={2}
                 strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
               />
@@ -185,49 +165,14 @@ export default function VerticalProfile({
           </div>
         )}
         <div
-          className="pointer-events-none absolute bottom-0 border-l border-ink"
+          className="pointer-events-none absolute bottom-0"
           style={{ left: `${now.x / 10}%`, top: `${now.y}%` }}
         >
-          <span className="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent p-1 text-accent-ink">
+          <span className="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface p-0.5 text-accent">
             <PlaneIcon heading={90} className="size-5" />
           </span>
         </div>
       </div>
-
-      <div className="ml-12 mt-2 flex justify-between gap-4 text-xs">
-        {route ? (
-          <>
-            <Endpoint code={route.origin.iata ?? route.origin.icao} city={route.origin.city} name={route.origin.name} />
-            <Endpoint code={route.destination.iata ?? route.destination.icao} city={route.destination.city} name={route.destination.name} end />
-          </>
-        ) : (
-          <>
-            <span className="text-muted">
-              {points.length > 1 ? `Tracked since ${clock(points[0].time)} UTC` : "Track starts now"}
-            </span>
-            <span className="text-muted">Route not known</span>
-          </>
-        )}
-      </div>
     </figure>
-  );
-}
-
-function Endpoint({
-  code,
-  city,
-  name,
-  end = false,
-}: {
-  code: string;
-  city: string;
-  name: string;
-  end?: boolean;
-}) {
-  return (
-    <span title={name} className={`flex min-w-0 items-baseline gap-2 ${end ? "flex-row-reverse" : ""}`}>
-      <strong className="text-base leading-none">{code}</strong>
-      <span className="truncate text-muted">{city}</span>
-    </span>
   );
 }

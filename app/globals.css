@@ -1,69 +1,53 @@
 @import "tailwindcss";
 
-/*
- * Colours borrowed from airport signs: black on yellow marks where you are,
- * everything else is plain. Yellow is only ever a background, never text.
- */
 :root,
 [data-theme="day"] {
   --surface: #ffffff;
-  --sunk: #f1f1ee;
-  --line: #d5d5d0;
-  --ink: #161616;
-  --muted: #5b5b56;
-  --accent: #ffd100;
-  --accent-ink: #161616;
-  --danger: #c8102e;
-  --good: #16803c;
-  --sea: #d9eefa;
+  --sunk: #edf2f5;
+  --line: #dbe4e9;
+  --ink: #15232d;
+  --muted: #526571;
+  --accent: #d93a40;
+  --danger: #a34a06;
+  --good: #1a8754;
+  --sea: #cfe3ee;
+  --shadow: rgb(21 35 45 / 0.14);
   color-scheme: light;
 }
 
 [data-theme="night"] {
-  --surface: #1c1c1b;
-  --sunk: #2b2b29;
-  --line: #41413d;
-  --ink: #f4f4f0;
-  --muted: #b3b2ab;
-  --danger: #ff7a6b;
-  --good: #63c983;
-  --sea: #1a1a1a;
+  --surface: #1d2932;
+  --sunk: #2a3843;
+  --line: #394a56;
+  --ink: #eef4f7;
+  --muted: #a6b6c0;
+  --accent: #ff6b6b;
+  --danger: #ffb224;
+  --good: #58c48e;
+  --sea: #141e26;
+  --shadow: rgb(0 0 0 / 0.4);
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --surface: #1c1c1b;
-    --ink: #f4f4f0;
-    --muted: #b3b2ab;
-  }
-}
-
 @theme inline {
-  --font-sans: var(--font-source-sans), system-ui, sans-serif;
-  --font-weight-bold: 650;
+  --font-sans: var(--font-figtree), system-ui, sans-serif;
+  --font-weight-bold: 600;
   --color-surface: var(--surface);
   --color-sunk: var(--sunk);
   --color-line: var(--line);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
-  --color-accent-ink: var(--accent-ink);
   --color-danger: var(--danger);
   --color-good: var(--good);
 }
 
 @layer base {
-  /* Source Sans runs small for its size. */
-  html {
-    font-size: 106.25%;
-  }
-
   html,
   body {
     height: 100%;
     overflow: hidden;
-    background-color: var(--surface);
+    background-color: var(--sea);
     color: var(--ink);
   }
 
@@ -84,16 +68,16 @@
   }
 }
 
+/* Everything that floats on the map. */
 @utility panel {
-  border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: 1.25rem;
   background-color: var(--surface);
+  box-shadow: 0 1px 2px var(--shadow), 0 6px 20px var(--shadow);
   color: var(--ink);
 }
 
 @utility field {
-  border: 1px solid var(--line);
-  border-radius: 2px;
+  border-radius: 0.75rem;
   background-color: var(--sunk);
   color: var(--ink);
 }
@@ -105,8 +89,9 @@
 
 .leaflet-container .leaflet-control-attribution {
   margin: 0;
-  background: color-mix(in srgb, var(--surface) 85%, transparent);
-  padding: 1px 6px;
+  border-top-left-radius: 0.5rem;
+  background: color-mix(in srgb, var(--surface) 80%, transparent);
+  padding: 1px 8px;
   color: var(--muted);
   font-size: 10px;
 }
