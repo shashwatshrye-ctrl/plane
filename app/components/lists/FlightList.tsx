@@ -1,11 +1,11 @@
 "use client";
 
 import { useMemo, useState, type ComponentProps } from "react";
-import { categoryName, emergencyLabel } from "../lib/aircraft";
-import { ALTITUDE_BANDS, altitudeBand, altitudeColor, mapPalette } from "../lib/altitudeScale";
-import { convertAltitude, convertSpeed, formatCount, formatSpeed } from "../lib/format";
-import { PlaneIcon } from "./Icon";
-import type { Flight, Settings } from "./types";
+import { categoryName, emergencyLabel } from "../../lib/aircraft";
+import { ALTITUDE_BANDS, altitudeBand, altitudeColor, mapPalette } from "../../lib/altitudeScale";
+import { convertAltitude, convertSpeed, formatCount, formatSpeed } from "../../lib/format";
+import { PlaneIcon } from "../ui/Icon";
+import type { Flight, Settings } from "../../lib/types";
 
 const LIST_LENGTH = 60;
 

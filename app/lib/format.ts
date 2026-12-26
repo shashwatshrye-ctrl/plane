@@ -1,4 +1,4 @@
-import type { AltitudeUnit, SpeedUnit } from "../components/types.ts";
+import type { AltitudeUnit, SpeedUnit } from "./types.ts";
 
 const count = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 

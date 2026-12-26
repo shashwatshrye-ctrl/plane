@@ -1,4 +1,4 @@
-import type { MapType } from "../components/types";
+import type { MapType } from "./types";
 
 export const ALTITUDE_BANDS = [0, 10_000, 20_000, 30_000, 40_000];
 

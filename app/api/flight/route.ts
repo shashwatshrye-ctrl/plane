@@ -1,5 +1,5 @@
 import type { NextRequest } from "next/server";
-import type { FlightDetails } from "../../components/types";
+import type { FlightDetails } from "../../lib/types";
 import { getTrack } from "../../lib/feed";
 import { getAircraftInfo, getRoute } from "../../lib/registry";
 

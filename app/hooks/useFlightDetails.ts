@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { Flight, FlightDetails } from "../components/types";
+import type { Flight, FlightDetails } from "../lib/types";
 
 /** Loads route, airframe and track once per selected flight. */
 export function useFlightDetails(flight: Flight | null) {

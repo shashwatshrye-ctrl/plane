@@ -1,6 +1,6 @@
 "use client";
 
-import { Icon } from "./Icon";
+import { Icon } from "../ui/Icon";
 import { VIEWS, type View } from "./views";
 
 /** The same navigation as the top bar, within thumb reach on phones. */

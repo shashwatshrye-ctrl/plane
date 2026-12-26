@@ -1,8 +1,8 @@
 "use client";
 
-import type { RouteSearchState } from "../hooks/useRouteSearch";
-import { airportCode } from "../lib/airports";
-import { Icon } from "./Icon";
+import type { RouteSearchState } from "../../hooks/useRouteSearch";
+import { airportCode } from "../../lib/airports";
+import { Icon } from "../ui/Icon";
 
 /** Says why the map shows so few planes while an airport search is on. */
 export default function RouteChip({

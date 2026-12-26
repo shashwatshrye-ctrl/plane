@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ALTITUDE_BANDS, mapPalette } from "../lib/altitudeScale";
-import { convertAltitude, formatAltitude, formatCount, formatSpeed } from "../lib/format";
-import type { LatLng } from "../lib/geo";
-import { Icon, type IconName } from "./Icon";
+import { ALTITUDE_BANDS, mapPalette } from "../../lib/altitudeScale";
+import { convertAltitude, formatAltitude, formatCount, formatSpeed } from "../../lib/format";
+import type { LatLng } from "../../lib/geo";
+import { Icon, type IconName } from "../ui/Icon";
 import {
   ALTITUDE_LIMIT,
   DEFAULT_FILTERS,
@@ -12,7 +12,7 @@ import {
   type Filters,
   type MapType,
   type Settings,
-} from "./types";
+} from "../../lib/types";
 
 const PLACES: { name: string; center: LatLng; zoom: number }[] = [
   { name: "World", center: [25, 15], zoom: 2 },

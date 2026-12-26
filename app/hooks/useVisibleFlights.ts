@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { ALTITUDE_LIMIT, SPEED_LIMIT, type Filters, type Flight } from "../components/types";
+import { ALTITUDE_LIMIT, SPEED_LIMIT, type Filters, type Flight } from "../lib/types";
 import { flightsInBounds, matchesFilters } from "../lib/aircraft";
 import type { Bounds } from "../lib/geo";
 import type { RouteSearchState } from "./useRouteSearch";

@@ -1,5 +1,5 @@
 import { gunzipSync } from "node:zlib";
-import type { AirportRow, RouteMatches } from "../components/types.ts";
+import type { AirportRow, RouteMatches } from "./types.ts";
 
 /*
  * Every callsign's usual route, from Virtual Radar Server's public domain data

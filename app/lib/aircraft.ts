@@ -3,7 +3,7 @@ import type {
   Filters,
   Flight,
   TrackPoint,
-} from "../components/types.ts";
+} from "./types.ts";
 import { countryFromHex } from "./countries.ts";
 import { distanceKm, type Bounds } from "./geo.ts";
 

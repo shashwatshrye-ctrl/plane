@@ -1,10 +1,10 @@
 "use client";
 
-import type { LiveFeed } from "../hooks/useLiveFlights";
+import type { LiveFeed } from "../../hooks/useLiveFlights";
 import FeedStatus from "./FeedStatus";
-import { PlaneIcon } from "./Icon";
-import SearchBox from "./SearchBox";
-import type { Flight, Settings } from "./types";
+import { PlaneIcon } from "../ui/Icon";
+import SearchBox from "../search/SearchBox";
+import type { Flight, Settings } from "../../lib/types";
 import { VIEW_PANEL_ID, VIEWS, type View } from "./views";
 
 interface NavBarProps {

@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { FeedResponse, Flight, RegionResponse } from "../components/types";
+import type { FeedResponse, Flight, RegionResponse } from "../lib/types";
 import { extendHistory, mergeRegion, toFlight, type FlightHistory } from "../lib/aircraft";
 import { distanceKm } from "../lib/geo";
 import { REGIONS } from "../lib/regions";

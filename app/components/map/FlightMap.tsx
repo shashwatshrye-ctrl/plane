@@ -2,11 +2,11 @@
 
 import L from "leaflet";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { mapPalette } from "../lib/altitudeScale";
-import type { Bounds, LatLng } from "../lib/geo";
+import { mapPalette } from "../../lib/altitudeScale";
+import type { Bounds, LatLng } from "../../lib/geo";
 import { AircraftCanvas, type RouteOverlay } from "./AircraftCanvas";
 import { tintedTiles } from "./tintedTiles";
-import type { Flight, MapType, Settings } from "./types";
+import type { Flight, MapType, Settings } from "../../lib/types";
 
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
 const ESRI_CREDIT = 'Map &copy; <a href="https://www.esri.com">Esri</a>';

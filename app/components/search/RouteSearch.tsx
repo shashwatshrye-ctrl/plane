@@ -1,11 +1,11 @@
 "use client";
 
 import { useEffect, useId, useMemo, useState } from "react";
-import type { RouteSearchState } from "../hooks/useRouteSearch";
-import { airportCode, searchAirports } from "../lib/airports";
-import { FlightRow } from "./FlightList";
-import { Icon } from "./Icon";
-import type { Airport, Flight, Settings } from "./types";
+import type { RouteSearchState } from "../../hooks/useRouteSearch";
+import { airportCode, searchAirports } from "../../lib/airports";
+import { FlightRow } from "../lists/FlightList";
+import { Icon } from "../ui/Icon";
+import type { Airport, Flight, Settings } from "../../lib/types";
 
 interface RouteSearchProps {
   search: RouteSearchState;

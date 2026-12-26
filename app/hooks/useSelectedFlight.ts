@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useMemo, useState } from "react";
-import type { Flight } from "../components/types";
+import type { Flight } from "../lib/types";
 import { dropSpikes, joinTrack } from "../lib/aircraft";
 import { plausibleRoute, routeOverlay } from "../lib/routeOverlay";
 import { useFlightDetails } from "./useFlightDetails";

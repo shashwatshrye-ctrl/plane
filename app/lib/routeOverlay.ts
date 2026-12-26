@@ -1,5 +1,5 @@
-import type { RouteOverlay } from "../components/AircraftCanvas";
-import type { Airport, Flight, FlightRoute, TrackPoint } from "../components/types";
+import type { RouteOverlay } from "../components/map/AircraftCanvas";
+import type { Airport, Flight, FlightRoute, TrackPoint } from "./types";
 import { airportCode } from "./airports";
 import { fillGaps, greatCircle, routeProgress, type LatLng } from "./geo";
 

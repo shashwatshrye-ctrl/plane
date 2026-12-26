@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { flightsOnRoutes, searchAirports, toAirport } from "../app/lib/airports.ts";
 import { compactRoutes, findRoutes, parseAirports } from "../app/lib/routes.ts";
-import type { Flight } from "../app/components/types.ts";
+import type { Flight } from "../app/lib/types.ts";
 
 const ROUTES = compactRoutes(
   [

@@ -1,8 +1,8 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { formatCount } from "../lib/format";
-import { Icon } from "./Icon";
+import { formatCount } from "../../lib/format";
+import { Icon } from "../ui/Icon";
 import { VIEW_PANEL_ID, type View } from "./views";
 
 const TITLES: Record<View, string> = {

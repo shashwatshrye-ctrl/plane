@@ -1,15 +1,15 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { ALTITUDE_BANDS, mapPalette } from "../lib/altitudeScale";
+import { ALTITUDE_BANDS, mapPalette } from "../../lib/altitudeScale";
 import {
   convertAltitude,
   formatAltitude,
   formatCount,
-} from "../lib/format";
-import { distanceKm, routeProgress } from "../lib/geo";
-import { PlaneIcon } from "./Icon";
-import type { Flight, FlightRoute, Settings, TrackPoint } from "./types";
+} from "../../lib/format";
+import { distanceKm, routeProgress } from "../../lib/geo";
+import { PlaneIcon } from "../ui/Icon";
+import type { Flight, FlightRoute, Settings, TrackPoint } from "../../lib/types";
 
 const WIDTH = 1000;
 const HEIGHT = 100;

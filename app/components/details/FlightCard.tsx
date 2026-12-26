@@ -2,18 +2,18 @@
 
 import Image from "next/image";
 import { useState, type ReactNode } from "react";
-import { categoryName, emergencyLabel } from "../lib/aircraft";
+import { categoryName, emergencyLabel } from "../../lib/aircraft";
 import {
   formatAltitude,
   formatDistance,
   formatDuration,
   formatSpeed,
   formatVerticalRate,
-} from "../lib/format";
-import { airportCode } from "../lib/airports";
-import { compassPoint, routeProgress } from "../lib/geo";
-import { Icon, PlaneIcon } from "./Icon";
-import type { Flight, FlightDetails, FlightRoute, Settings, TrackPoint } from "./types";
+} from "../../lib/format";
+import { airportCode } from "../../lib/airports";
+import { compassPoint, routeProgress } from "../../lib/geo";
+import { Icon, PlaneIcon } from "../ui/Icon";
+import type { Flight, FlightDetails, FlightRoute, Settings, TrackPoint } from "../../lib/types";
 import VerticalProfile from "./VerticalProfile";
 
 interface FlightCardProps {

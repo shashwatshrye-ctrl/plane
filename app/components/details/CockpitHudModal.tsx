@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useRef } from "react";
-import { convertAltitude, convertSpeed, formatCount, formatVerticalRate } from "../lib/format";
-import { compassPoint, flightPathAngle } from "../lib/geo";
-import type { Flight, Settings } from "./types";
+import { convertAltitude, convertSpeed, formatCount, formatVerticalRate } from "../../lib/format";
+import { compassPoint, flightPathAngle } from "../../lib/geo";
+import type { Flight, Settings } from "../../lib/types";
 
 const PIXELS_PER_DEGREE = 14;
 const GLIDE = { transition: "transform 1.2s ease-out" };

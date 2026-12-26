@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { DEFAULT_FILTERS, type Filters } from "../components/types";
+import { DEFAULT_FILTERS, type Filters } from "../lib/types";
 
 export function useFilters() {
   const [filters, setFilters] = useState(DEFAULT_FILTERS);

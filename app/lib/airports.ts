@@ -1,4 +1,4 @@
-import type { Airport, AirportRow, Flight, RouteMatches } from "../components/types.ts";
+import type { Airport, AirportRow, Flight, RouteMatches } from "./types.ts";
 import { routeProgress, type LatLng } from "./geo.ts";
 
 export const toAirport = ([icao, iata, name, city, latitude, longitude]: AirportRow): Airport => ({

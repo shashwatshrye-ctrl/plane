@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import type { Settings } from "../components/types";
+import type { Settings } from "../lib/types";
 
 const STORAGE_KEY = "plane-tracker:settings";
 

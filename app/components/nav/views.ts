@@ -1,4 +1,4 @@
-import type { IconName } from "./Icon";
+import type { IconName } from "../ui/Icon";
 
 /** The panels the navigation opens. With none open, only the map shows. */
 export type View = "flights" | "airports" | "traffic";

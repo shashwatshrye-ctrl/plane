@@ -1,4 +1,4 @@
-import type { AircraftRow, FeedResponse, RegionResponse, TrackPoint } from "../components/types";
+import type { AircraftRow, FeedResponse, RegionResponse, TrackPoint } from "./types";
 import { fromOpenSky, fromReadsb, fromReadsbTrace, plausibleAltitude } from "./aircraft";
 import { REGIONS } from "./regions";
 

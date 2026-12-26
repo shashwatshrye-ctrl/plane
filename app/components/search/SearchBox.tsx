@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { searchFlights } from "../lib/aircraft";
-import { ColumnHeads, FlightRow } from "./FlightList";
-import { Icon } from "./Icon";
-import type { Flight, Settings } from "./types";
+import { searchFlights } from "../../lib/aircraft";
+import { ColumnHeads, FlightRow } from "../lists/FlightList";
+import { Icon } from "../ui/Icon";
+import type { Flight, Settings } from "../../lib/types";
 
 /** Finds one aircraft by what is written on it or its ticket. */
 export default function SearchBox({

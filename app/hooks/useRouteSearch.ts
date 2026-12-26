@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { Airport, AirportRow, Flight, RouteMatches } from "../components/types";
+import type { Airport, AirportRow, Flight, RouteMatches } from "../lib/types";
 import { flightsOnRoutes, toAirport } from "../lib/airports";
 
 async function getJson<T>(url: string, signal?: AbortSignal) {

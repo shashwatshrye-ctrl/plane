@@ -1,8 +1,8 @@
 import type { Map as LeafletMap, ZoomAnimEvent } from "leaflet";
-import { emergencyLabel } from "../lib/aircraft";
-import { altitudeColor, mapPalette, type MapPalette } from "../lib/altitudeScale";
-import { deadReckon, unwrapLine, type LatLng } from "../lib/geo";
-import type { Flight } from "./types";
+import { emergencyLabel } from "../../lib/aircraft";
+import { altitudeColor, mapPalette, type MapPalette } from "../../lib/altitudeScale";
+import { deadReckon, unwrapLine, type LatLng } from "../../lib/geo";
+import type { Flight } from "../../lib/types";
 
 /** Straight-line prediction is only trusted this long after a report. */
 const MAX_PREDICTION_S = 150;

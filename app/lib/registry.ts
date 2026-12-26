@@ -1,4 +1,4 @@
-import type { AircraftInfo, Airport, FlightRoute } from "../components/types";
+import type { AircraftInfo, Airport, FlightRoute } from "./types";
 
 /* Aircraft and route lookups from adsbdb.com, a free community database. */
 

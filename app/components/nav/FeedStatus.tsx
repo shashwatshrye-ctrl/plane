@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { LiveFeed } from "../hooks/useLiveFlights";
-import { formatAge, formatCount } from "../lib/format";
+import type { LiveFeed } from "../../hooks/useLiveFlights";
+import { formatAge, formatCount } from "../../lib/format";
 
 /** How many aircraft are flying and how fresh that is. Click to refresh. */
 export default function FeedStatus({

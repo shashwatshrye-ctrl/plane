@@ -14,7 +14,7 @@ import {
   searchFlights,
   toFlight,
 } from "../app/lib/aircraft.ts";
-import { DEFAULT_FILTERS, type Flight } from "../app/components/types.ts";
+import { DEFAULT_FILTERS, type Flight } from "../app/lib/types.ts";
 import { countryFromHex } from "../app/lib/countries.ts";
 
 const LIMITS = { altitude: 45_000, speed: 650 };
