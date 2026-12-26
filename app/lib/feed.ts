@@ -135,7 +135,7 @@ let adsbFiPausedUntil = 0;
 
 /** Registration and type by ICAO address; these practically never change. */
 const airframes = new Map<string, [registration: string | null, typeCode: string | null]>();
-let nextAirframeRegion = 0;
+let nextAirframeRegion: number | null = null;
 
 /** Queues behind every other caller, keeping to one request at a time. */
 function fetchCircle(circle: [number, number]): Promise<Snapshot> {
@@ -208,12 +208,22 @@ export async function getRegion(index: number): Promise<RegionResponse | null> {
 }
 
 /**
- * OpenSky leaves out registrations and types, so copy them from adsb.fi. Each
- * snapshot looks up one more region in the background.
+ * OpenSky leaves out registrations and types, so copy them from adsb.fi. The
+ * first call asks for the whole world, which takes about two minutes in the
+ * background; each later one looks up a single region again.
  */
 function addAirframes(aircraft: AircraftRow[]) {
-  void getRegion(nextAirframeRegion);
-  nextAirframeRegion = (nextAirframeRegion + 1) % REGIONS.length;
+  if (nextAirframeRegion === null) {
+    REGIONS.forEach((_, index) => void getRegion(index));
+    nextAirframeRegion = 0;
+  } else {
+    void getRegion(nextAirframeRegion);
+    nextAirframeRegion = (nextAirframeRegion + 1) % REGIONS.length;
+  }
+  copyAirframes(aircraft);
+}
+
+function copyAirframes(aircraft: AircraftRow[]) {
   for (const row of aircraft) {
     const known = airframes.get(row[0]);
     if (known) [row[15], row[16]] = known;
@@ -269,6 +279,7 @@ export async function getFeed(): Promise<FeedResponse> {
     return respond(fresh, false, snapshotLifetime() + 500);
   }
   if (snapshot && Date.now() - snapshot.fetchedAt < MAX_STALE_MS) {
+    copyAirframes(snapshot.aircraft);
     return respond(snapshot, true, 20_000);
   }
   return { source: "adsbfi" };
