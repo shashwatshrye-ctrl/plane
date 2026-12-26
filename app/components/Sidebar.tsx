@@ -4,7 +4,7 @@ import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { LiveFeed } from "../hooks/useLiveFlights";
 import { searchFlights } from "../lib/aircraft";
 import { formatAge, formatCount } from "../lib/format";
-import { FlightRow, FlightsInView, TrafficSummary } from "./FlightList";
+import { ColumnHeads, FlightRow, FlightsInView, TrafficSummary } from "./FlightList";
 import { Icon, PlaneIcon } from "./Icon";
 import type { Flight, Settings } from "./types";
 
@@ -81,7 +81,7 @@ export default function Sidebar(props: SidebarProps) {
     "-mb-px mr-5 border-b-2 border-transparent py-2.5 text-sm text-muted hover:text-ink aria-pressed:border-ink aria-pressed:font-bold aria-pressed:text-ink";
 
   return (
-    <div className="z-20 flex shrink-0 flex-col border-line bg-surface max-md:border-b md:w-80 xl:w-88 md:border-r">
+    <div className="z-20 flex shrink-0 flex-col border-line bg-surface max-md:border-b md:w-88 xl:w-104 md:border-r">
       <header className="flex items-center gap-3 p-3 md:block md:p-4">
         <div className="flex items-center justify-between md:mb-4">
           <button
@@ -150,6 +150,7 @@ export default function Sidebar(props: SidebarProps) {
       >
         {searching ? (
           <div id={listId} role="listbox" aria-label="Matching flights" className="overflow-y-auto overscroll-contain">
+            {results.length > 0 && <ColumnHeads settings={settings} />}
             {results.map((flight, index) => (
               <FlightRow
                 key={flight.id}

@@ -1,9 +1,9 @@
 "use client";
 
 import { useMemo, useState, type ComponentProps } from "react";
-import { emergencyLabel } from "../lib/aircraft";
+import { categoryName, emergencyLabel } from "../lib/aircraft";
 import { ALTITUDE_BANDS, altitudeBand, altitudeColor, mapPalette } from "../lib/altitudeScale";
-import { convertAltitude, formatAltitude, formatCount, formatSpeed } from "../lib/format";
+import { convertAltitude, convertSpeed, formatCount, formatSpeed } from "../lib/format";
 import { PlaneIcon } from "./Icon";
 import type { Flight, Settings } from "./types";
 
@@ -12,12 +12,17 @@ const LIST_LENGTH = 60;
 /** Each compares in the order shown on the first click. */
 const SORTS = {
   callsign: { label: "Flight", compare: (a: Flight, b: Flight) => a.callsign.localeCompare(b.callsign) },
+  aircraft: {
+    label: "Aircraft",
+    // "~" sorts unknown types after every real one.
+    compare: (a: Flight, b: Flight) => (a.typeCode ?? "~").localeCompare(b.typeCode ?? "~"),
+  },
   altitude: { label: "Altitude", compare: (a: Flight, b: Flight) => (b.altitudeFt ?? -1) - (a.altitudeFt ?? -1) },
   speed: { label: "Speed", compare: (a: Flight, b: Flight) => (b.speedKts ?? -1) - (a.speedKts ?? -1) },
 };
 type SortKey = keyof typeof SORTS;
 
-const COLUMNS = "grid grid-cols-[1.25rem_minmax(0,1fr)_5.25rem_4.5rem] gap-x-2 px-4";
+const COLUMNS = "grid grid-cols-[1.25rem_minmax(0,1fr)_4.5rem_4.25rem_3.25rem] gap-x-2 px-4";
 
 /** The icon is the one on the map: same colour, same heading. */
 export function FlightRow({
@@ -57,18 +62,74 @@ export function FlightRow({
           {emergency ?? flight.country ?? "Unknown country"}
         </span>
       </span>
+      <span className="min-w-0">
+        <span className="block truncate">{flight.typeCode ?? categoryName(flight.category) ?? "—"}</span>
+        <span className="block truncate text-xs text-muted">{flight.registration}</span>
+      </span>
       <span className="whitespace-nowrap text-right tabular-nums">
         {Math.abs(rate) >= 300 && (
           <span aria-label={rate > 0 ? "climbing" : "descending"} className="text-muted">
             {rate > 0 ? "↑ " : "↓ "}
           </span>
         )}
-        {flight.onGround ? "Ground" : formatAltitude(flight.altitudeFt, settings.altitudeUnit)}
+        {flight.onGround
+          ? "Ground"
+          : flight.altitudeFt === null
+            ? "—"
+            : formatCount(convertAltitude(flight.altitudeFt, settings.altitudeUnit))}
       </span>
       <span className="whitespace-nowrap text-right tabular-nums">
-        {formatSpeed(flight.speedKts, settings.speedUnit)}
+        {flight.speedKts === null
+          ? "—"
+          : formatCount(Math.round(convertSpeed(flight.speedKts, settings.speedUnit)))}
       </span>
     </button>
+  );
+}
+
+/** Names the columns and their units; without `onSort` they are plain labels. */
+export function ColumnHeads({
+  settings,
+  sort,
+  reversed = false,
+  onSort,
+}: {
+  settings: Settings;
+  sort?: SortKey;
+  reversed?: boolean;
+  onSort?: (key: SortKey) => void;
+}) {
+  const units: Partial<Record<SortKey, string>> = {
+    altitude: settings.altitudeUnit,
+    speed: settings.speedUnit,
+  };
+  return (
+    <div role="group" aria-label="Columns" className={`${COLUMNS} border-b border-line pr-6 text-xs`}>
+      {(Object.keys(SORTS) as SortKey[]).map((key) => {
+        const alphabetical = key === "callsign" || key === "aircraft";
+        return (
+          <button
+            key={key}
+            type="button"
+            disabled={!onSort}
+            aria-pressed={onSort && sort === key}
+            onClick={() => onSort?.(key)}
+            className={`whitespace-nowrap py-1.5 leading-tight text-muted enabled:hover:text-ink aria-pressed:font-bold aria-pressed:text-ink ${
+              alphabetical ? "text-left" : "text-right"
+            } ${key === "callsign" ? "col-start-2" : ""}`}
+          >
+            {SORTS[key].label}
+            <span className="block font-normal text-muted">
+              {units[key]}
+              {onSort && sort === key && (
+                <span aria-hidden="true" className="text-ink"> {reversed === alphabetical ? "↓" : "↑"}</span>
+              )}
+              &nbsp;
+            </span>
+          </button>
+        );
+      })}
+    </div>
   );
 }
 
@@ -120,27 +181,15 @@ export function FlightsInView({
 
   return (
     <>
-      <div role="group" aria-label="Sort by" className={`${COLUMNS} border-b border-line pr-6 text-xs`}>
-        {(Object.keys(SORTS) as SortKey[]).map((key) => (
-          <button
-            key={key}
-            type="button"
-            aria-pressed={sort === key}
-            onClick={() => {
-              setReversed(sort === key && !reversed);
-              setSort(key);
-            }}
-            className={`py-2 text-muted hover:text-ink aria-pressed:font-bold aria-pressed:text-ink ${
-              key === "callsign" ? "col-start-2 text-left" : "text-right"
-            }`}
-          >
-            {SORTS[key].label}
-            {sort === key && (
-              <span aria-hidden="true"> {reversed === (key === "callsign") ? "↓" : "↑"}</span>
-            )}
-          </button>
-        ))}
-      </div>
+      <ColumnHeads
+        settings={settings}
+        sort={sort}
+        reversed={reversed}
+        onSort={(key) => {
+          setReversed(sort === key && !reversed);
+          setSort(key);
+        }}
+      />
       <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {sorted.map((flight) => (
           <li key={flight.id}>

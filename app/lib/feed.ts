@@ -133,6 +133,10 @@ const pendingRegions = new Map<number, Promise<RegionResponse | null>>();
 let lastCircle: Promise<unknown> = Promise.resolve();
 let adsbFiPausedUntil = 0;
 
+/** Registration and type by ICAO address; these practically never change. */
+const airframes = new Map<string, [registration: string | null, typeCode: string | null]>();
+let nextAirframeRegion = 0;
+
 /** Queues behind every other caller, keeping to one request at a time. */
 function fetchCircle(circle: [number, number]): Promise<Snapshot> {
   const turn = lastCircle;
@@ -194,8 +198,26 @@ export async function getRegion(index: number): Promise<RegionResponse | null> {
     pendingRegions.set(index, task);
   }
   const region = await task;
-  if (region) regions.set(index, region);
+  if (region) {
+    regions.set(index, region);
+    for (const row of region.aircraft) {
+      if (row[15] || row[16]) airframes.set(row[0], [row[15], row[16]]);
+    }
+  }
   return region;
+}
+
+/**
+ * OpenSky leaves out registrations and types, so copy them from adsb.fi. Each
+ * snapshot looks up one more region in the background.
+ */
+function addAirframes(aircraft: AircraftRow[]) {
+  void getRegion(nextAirframeRegion);
+  nextAirframeRegion = (nextAirframeRegion + 1) % REGIONS.length;
+  for (const row of aircraft) {
+    const known = airframes.get(row[0]);
+    if (known) [row[15], row[16]] = known;
+  }
 }
 
 /* ------------------------------------------------- adsb.lol, for tracks only */
@@ -242,7 +264,10 @@ export async function getFeed(): Promise<FeedResponse> {
     return respond(snapshot, false, Math.max(3_000, lifetime - age + 500));
   }
   const fresh = await refreshOpenSky();
-  if (fresh) return respond(fresh, false, snapshotLifetime() + 500);
+  if (fresh) {
+    addAirframes(fresh.aircraft);
+    return respond(fresh, false, snapshotLifetime() + 500);
+  }
   if (snapshot && Date.now() - snapshot.fetchedAt < MAX_STALE_MS) {
     return respond(snapshot, true, 20_000);
   }
