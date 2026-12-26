@@ -2,10 +2,12 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { LiveFeed } from "../hooks/useLiveFlights";
+import type { RouteSearchState } from "../hooks/useRouteSearch";
 import { searchFlights } from "../lib/aircraft";
 import { formatAge, formatCount } from "../lib/format";
 import { ColumnHeads, FlightRow, FlightsInView, TrafficSummary } from "./FlightList";
 import { Icon, PlaneIcon } from "./Icon";
+import RouteSearch from "./RouteSearch";
 import type { Flight, Settings } from "./types";
 
 interface SidebarProps {
@@ -16,6 +18,7 @@ interface SidebarProps {
   /** Every aircraft that passes the filters. */
   flights: Flight[];
   filtersActive: boolean;
+  routeSearch: RouteSearchState;
   selectedId: string | null;
   settings: Settings;
   refreshing: boolean;
@@ -32,7 +35,7 @@ export default function Sidebar(props: SidebarProps) {
   const { feed, settings, selectedId, open, onOpenChange, onSelectFlight } = props;
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
-  const [tab, setTab] = useState<"flights" | "traffic">("flights");
+  const [tab, setTab] = useState<"flights" | "route" | "traffic">("flights");
   const inputRef = useRef<HTMLInputElement>(null);
   const listId = useId();
 
@@ -77,6 +80,12 @@ export default function Sidebar(props: SidebarProps) {
     }
   }
 
+  /** The map only shows one route while its search is open. */
+  function showTab(next: typeof tab) {
+    if (next !== "route") props.routeSearch.clear();
+    setTab(next);
+  }
+
   const tabClass =
     "-mb-px mr-5 border-b-2 border-transparent py-2.5 text-sm text-muted hover:text-ink aria-pressed:border-ink aria-pressed:font-bold aria-pressed:text-ink";
 
@@ -114,7 +123,7 @@ export default function Sidebar(props: SidebarProps) {
               setActiveIndex(0);
             }}
             onKeyDown={onKeyDown}
-            placeholder="Callsign or country"
+            placeholder="Callsign, registration or type"
             className="field h-10 w-full pl-9 pr-9 text-base placeholder:text-muted md:text-sm"
           />
           {query ? (
@@ -173,10 +182,13 @@ export default function Sidebar(props: SidebarProps) {
         ) : (
           <>
             <div className="flex border-b border-line pl-4">
-              <button type="button" aria-pressed={tab === "flights"} onClick={() => setTab("flights")} className={tabClass}>
+              <button type="button" aria-pressed={tab === "flights"} onClick={() => showTab("flights")} className={tabClass}>
                 In view <span className="font-normal tabular-nums">{formatCount(props.flightsInView.length)}</span>
               </button>
-              <button type="button" aria-pressed={tab === "traffic"} onClick={() => setTab("traffic")} className={tabClass}>
+              <button type="button" aria-pressed={tab === "route"} onClick={() => showTab("route")} className={tabClass}>
+                Airports
+              </button>
+              <button type="button" aria-pressed={tab === "traffic"} onClick={() => showTab("traffic")} className={tabClass}>
                 Traffic
               </button>
               <button
@@ -198,6 +210,14 @@ export default function Sidebar(props: SidebarProps) {
                 settings={settings}
                 onSelectFlight={onSelectFlight}
                 onClearFilters={props.onClearFilters}
+              />
+            ) : tab === "route" ? (
+              <RouteSearch
+                search={props.routeSearch}
+                settings={settings}
+                selectedId={selectedId}
+                complete={feed.loaded === 1}
+                onSelectFlight={onSelectFlight}
               />
             ) : (
               <TrafficSummary

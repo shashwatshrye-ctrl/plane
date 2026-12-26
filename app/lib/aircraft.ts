@@ -207,17 +207,19 @@ export function matchesFilters(
 /** Best matches first: exact, then prefix, then anywhere in the text. */
 export function searchFlights(flights: Flight[], input: string, limit = 8) {
   const query = input.trim().toLowerCase();
-  if (!query) return [];
+  // Registrations are often typed without their hyphen.
+  const code = query.replaceAll("-", "");
+  if (!code) return [];
   const ranked: { flight: Flight; rank: number }[] = [];
   for (const flight of flights) {
-    const keys = [flight.callsign, flight.id, flight.registration ?? ""].map((key) =>
-      key.toLowerCase(),
+    const keys = [flight.callsign, flight.id, flight.registration, flight.typeCode].map((key) =>
+      (key ?? "").toLowerCase().replaceAll("-", ""),
     );
     const country = flight.country?.toLowerCase() ?? "";
     let rank = -1;
-    if (keys.includes(query)) rank = 0;
-    else if (keys.some((key) => key.startsWith(query))) rank = 1;
-    else if (keys.some((key) => key.includes(query))) rank = 2;
+    if (keys.includes(code)) rank = 0;
+    else if (keys.some((key) => key.startsWith(code))) rank = 1;
+    else if (keys.some((key) => key.includes(code))) rank = 2;
     else if (country.startsWith(query)) rank = 3;
     else if (country.includes(query)) rank = 4;
     if (rank >= 0) ranked.push({ flight, rank });

@@ -7,7 +7,8 @@ Live site: [planetrackig.vercel.app](https://planetrackig.vercel.app/)
 ## What it does
 
 - Shows every aircraft in the live feed on one canvas map, moving smoothly between position reports
-- Search by callsign, ICAO address, registration or country (press `/`)
+- Search by callsign, ICAO address, registration, aircraft type or country (press `/`)
+- Search by airport: everything flying between two airports, or from or to one
 - Flight deck: the flight drawn from the side between its two airports, with photo, aircraft type, live readings, follow mode and a cockpit view
 - A sortable list of the flights in view with aircraft type and registration, and a traffic summary by altitude and country
 - Filters for altitude, speed, country of registration, ground traffic and emergency squawks
@@ -38,6 +39,7 @@ OPENSKY_CLIENT_SECRET=your-client-secret
 | Positions on the live site | [adsb.fi](https://adsb.fi) |
 | Tracks on the live site | [adsb.lol](https://adsb.lol) |
 | Routes, aircraft types and photos | [adsbdb](https://www.adsbdb.com) |
+| Routes for airport search | [Virtual Radar Server](https://github.com/vradarserver/standing-data), packed by adsb.lol |
 | Rain radar | [RainViewer](https://www.rainviewer.com) |
 | Map tiles | [Esri](https://www.esri.com) |
 

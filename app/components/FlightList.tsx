@@ -29,11 +29,14 @@ export function FlightRow({
   flight,
   settings,
   highlighted = false,
+  note,
   ...button
 }: {
   flight: Flight;
   settings: Settings;
   highlighted?: boolean;
+  /** Shown under the callsign in place of the country. */
+  note?: string;
 } & ComponentProps<"button">) {
   const emergency = emergencyLabel(flight.squawk);
   const palette = mapPalette(settings.mapType);
@@ -59,7 +62,7 @@ export function FlightRow({
           {flight.callsign}
         </span>
         <span className={`block truncate text-xs ${emergency ? "font-bold text-danger" : "text-muted"} group-aria-[current=true]:text-accent-ink`}>
-          {emergency ?? flight.country ?? "Unknown country"}
+          {emergency ?? note ?? flight.country ?? "Unknown country"}
         </span>
       </span>
       <span className="min-w-0">

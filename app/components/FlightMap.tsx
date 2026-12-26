@@ -43,6 +43,8 @@ export interface FlightMapHandle {
   zoomOut(): void;
   goTo(center: LatLng, zoom: number): void;
   focusFlight(flight: Flight): void;
+  /** Fits both places on screen. */
+  showBoth(a: LatLng, b: LatLng): void;
 }
 
 interface FlightMapProps {
@@ -275,6 +277,12 @@ export default function FlightMap({
       goTo(center, zoom) {
         flyingRef.current = animate;
         instance?.map.flyTo(center, zoom, { animate, duration: 1 });
+      },
+      showBoth(a, b) {
+        if (!instance) return;
+        flyingRef.current = animate;
+        const lon = b[1] + 360 * Math.round((a[1] - b[1]) / 360);
+        instance.map.flyToBounds([a, [b[0], lon]], { padding: [60, 60], maxZoom: 9, animate, duration: 1 });
       },
       focusFlight(flight) {
         if (!instance) return;

@@ -79,6 +79,12 @@ export interface Airport {
   longitude: number;
 }
 
+/** Wire format for one airport: [icao, iata, name, city, latitude, longitude] */
+export type AirportRow = [string, string | null, string, string, number, number];
+
+/** Callsign to the airports it visits, in order. */
+export type RouteMatches = Record<string, string[]>;
+
 export interface FlightRoute {
   origin: Airport;
   destination: Airport;

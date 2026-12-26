@@ -102,6 +102,15 @@ test("search ranks exact and prefix callsigns above countries", () => {
   assert.deepEqual(searchFlights(all, "  "), []);
 });
 
+test("search finds aircraft by type code, address and registration without its hyphen", () => {
+  const jet = flight({ id: "89611c", callsign: "UAE59", registration: "A6-ECU", typeCode: "B77W" });
+  const other = flight();
+  for (const query of ["B77W", "89611C", "A6-ECU", "a6ecu"]) {
+    assert.deepEqual(searchFlights([other, jet], query), [jet], query);
+  }
+  assert.deepEqual(searchFlights([jet], "-"), []);
+});
+
 test("history only grows when an aircraft reports a new position", () => {
   const first = extendHistory(new Map(), [flight()]);
   const same = extendHistory(first, [flight()]);

@@ -16,6 +16,7 @@ import {
 } from "./components/types";
 import { useFlightDetails } from "./hooks/useFlightDetails";
 import { useLiveFlights, type MapView } from "./hooks/useLiveFlights";
+import { useRouteSearch } from "./hooks/useRouteSearch";
 import { useSettings } from "./hooks/useSettings";
 import { dropSpikes, joinTrack, matchesFilters } from "./lib/aircraft";
 import { fillGaps, greatCircle, routeProgress, type LatLng } from "./lib/geo";
@@ -58,9 +59,14 @@ export default function FlightDashboard() {
 
   const { details, loading: detailsLoading } = useFlightDetails(selected);
 
+  const routeSearch = useRouteSearch(feed.flights);
+  // A finished route search takes the place of the filters.
+  const routed = routeSearch.active && !routeSearch.loading ? routeSearch.results : null;
   const filtered = useMemo(
-    () => feed.flights.filter((flight) => matchesFilters(flight, filters, LIMITS)),
-    [feed.flights, filters],
+    () =>
+      routed?.map(({ flight }) => flight) ??
+      feed.flights.filter((flight) => matchesFilters(flight, filters, LIMITS)),
+    [feed.flights, filters, routed],
   );
   // The selected aircraft stays on the map even if a filter would hide it.
   const onMap = useMemo(
@@ -148,6 +154,12 @@ export default function FlightDashboard() {
     mapRef.current?.goTo(center, zoom);
   }, []);
 
+  const { from, to } = routeSearch;
+  useEffect(() => {
+    if (!from || !to) return;
+    mapRef.current?.showBoth([from.latitude, from.longitude], [to.latitude, to.longitude]);
+  }, [from, to]);
+
   // Fly to a shared flight the first time it turns up in the feed.
   const sharedId = useRef(selectedId);
   useEffect(() => {
@@ -182,6 +194,7 @@ export default function FlightDashboard() {
         flightsInView={inView}
         flights={filtered}
         filtersActive={activeFilterCount > 0}
+        routeSearch={routeSearch}
         selectedId={selectedId}
         settings={settings}
         refreshing={refreshing}
