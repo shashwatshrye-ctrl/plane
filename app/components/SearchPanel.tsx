@@ -155,8 +155,8 @@ export default function SearchPanel(props: SearchPanelProps) {
               {from && to
                 ? `${airportCode(from)} to ${airportCode(to)}`
                 : from
-                  ? `From ${from.city}`
-                  : `To ${to?.city}`}
+                  ? `From ${airportCode(from)}`
+                  : `To ${to ? airportCode(to) : ""}`}
             </strong>
             <span className="ml-2 text-muted">
               {routed.length === 1 ? "1 flight" : `${routed.length} flights`}

@@ -76,7 +76,7 @@ function Results({ search, settings, selectedId, complete, onSelectFlight }: Rou
     );
   }
 
-  const between = [from && `from ${from.city}`, to && `to ${to.city}`].filter(Boolean).join(" ");
+  const between = [from && `from ${from.city} (${airportCode(from)})`, to && `to ${to.city} (${airportCode(to)})`].filter(Boolean).join(" ");
   return (
     <>
       <p role="status" className="border-b border-line px-4 pb-3 text-sm text-muted">
