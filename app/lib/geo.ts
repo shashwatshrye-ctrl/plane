@@ -107,3 +107,10 @@ export function flightPathAngle(verticalFpm: number | null, speedKts: number | n
   if (verticalFpm == null || !speedKts || speedKts < 30) return 0;
   return deg(Math.atan2(verticalFpm * 0.00508, speedKts * KNOTS_TO_MPS));
 }
+
+export interface Bounds {
+  south: number;
+  north: number;
+  west: number;
+  east: number;
+}

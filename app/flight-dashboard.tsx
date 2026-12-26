@@ -2,34 +2,23 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CockpitHudModal from "./components/CockpitHudModal";
+import FeedStatus from "./components/FeedStatus";
 import FlightCard, { MissingFlight } from "./components/FlightCard";
 import FlightMap, { type FlightMapHandle, type ViewState } from "./components/FlightMap";
-import MapTools, { AltitudeLegend, ToolButton } from "./components/MapTools";
+import MapTools, { AltitudeLegend } from "./components/MapTools";
 import SearchPanel from "./components/SearchPanel";
-import {
-  ALTITUDE_LIMIT,
-  DEFAULT_FILTERS,
-  SPEED_LIMIT,
-  type Filters,
-  type Flight,
-} from "./components/types";
-import { useFlightDetails } from "./hooks/useFlightDetails";
+import type { Flight } from "./components/types";
+import ZoomControls from "./components/ZoomControls";
+import { useFilters } from "./hooks/useFilters";
 import { useLiveFlights, type MapView } from "./hooks/useLiveFlights";
 import { useRouteSearch } from "./hooks/useRouteSearch";
+import { useSelectedFlight } from "./hooks/useSelectedFlight";
 import { useSettings } from "./hooks/useSettings";
-import { formatAge, formatCount } from "./lib/format";
-import { dropSpikes, joinTrack, matchesFilters } from "./lib/aircraft";
-import { fillGaps, greatCircle, routeProgress, type LatLng } from "./lib/geo";
-
-const LIMITS = { altitude: ALTITUDE_LIMIT, speed: SPEED_LIMIT };
-const NO_TRACK: never[] = [];
+import { useVisibleFlights } from "./hooks/useVisibleFlights";
+import { countAirborne, countByCountry } from "./lib/aircraft";
+import type { LatLng } from "./lib/geo";
 
 const isWide = () => window.matchMedia("(min-width: 48rem)").matches;
-
-function readSharedFlight() {
-  const id = new URLSearchParams(window.location.search).get("flight")?.toLowerCase();
-  return id && /^[0-9a-f]{6}$/.test(id) ? id : null;
-}
 
 export default function FlightDashboard() {
   const mapRef = useRef<FlightMapHandle>(null);
@@ -38,9 +27,20 @@ export default function FlightDashboard() {
   const { feed, refreshing, refresh } = useLiveFlights(viewRef);
   const [settings, updateSettings] = useSettings();
 
-  const [selectedId, setSelectedId] = useState(readSharedFlight);
-  const [lastSeen, setLastSeen] = useState<Flight | null>(null);
-  const [filters, setFilters] = useState(DEFAULT_FILTERS);
+  const selection = useSelectedFlight(feed);
+  const { flight: selected, id: selectedId, setSelected } = selection;
+  const routeSearch = useRouteSearch(feed.flights);
+  const { filters, change: changeFilters, clear: clearFilters, activeCount } = useFilters();
+  const { matching, onMap, inView } = useVisibleFlights({
+    flights: feed.flights,
+    filters,
+    routeSearch,
+    selected,
+    bounds: view?.bounds ?? null,
+  });
+  const airborne = useMemo(() => countAirborne(feed.flights), [feed.flights]);
+  const countries = useMemo(() => countByCountry(feed.flights), [feed.flights]);
+
   const [listOpen, setListOpen] = useState(false);
   /** The flight was picked from the list, so closing it goes back there. */
   const [fromList, setFromList] = useState(false);
@@ -49,99 +49,13 @@ export default function FlightDashboard() {
   const [showWeather, setShowWeather] = useState(false);
   const [weatherStatus, setWeatherStatus] = useState<string | null>(null);
 
-  // Keep showing the last values when a selected aircraft drops out of the feed.
-  const liveFlight = useMemo(
-    () => feed.flights.find((flight) => flight.id === selectedId) ?? null,
-    [feed.flights, selectedId],
-  );
-  if (liveFlight && liveFlight !== lastSeen) setLastSeen(liveFlight);
-  const selected = liveFlight ?? (lastSeen?.id === selectedId ? lastSeen : null);
-  const loaded = feed.loaded === 1;
-  const detailsOpen = selectedId !== null && (selected !== null || loaded);
-
-  const { details, loading: detailsLoading } = useFlightDetails(selected);
-
-  const routeSearch = useRouteSearch(feed.flights);
-  // A finished route search takes the place of the filters.
-  const routed = routeSearch.active && !routeSearch.loading ? routeSearch.results : null;
-  const filtered = useMemo(
-    () =>
-      routed?.map(({ flight }) => flight) ??
-      feed.flights.filter((flight) => matchesFilters(flight, filters, LIMITS)),
-    [feed.flights, filters, routed],
-  );
-  // The selected aircraft stays on the map even if a filter would hide it.
-  const onMap = useMemo(
-    () => (selected && !filtered.includes(selected) ? [...filtered, selected] : filtered),
-    [filtered, selected],
-  );
-  const inView = useMemo(() => {
-    if (!view) return filtered;
-    const { south, north, west, east } = view.bounds;
-    return filtered.filter(({ latitude, longitude }) => {
-      if (latitude < south || latitude > north) return false;
-      // Bounds may run past ±180° when the map has been dragged around.
-      const shifted = longitude + 360 * Math.ceil((west - longitude) / 360);
-      return shifted <= east;
-    });
-  }, [filtered, view]);
-  const airborneCount = useMemo(
-    () => feed.flights.filter((flight) => !flight.onGround).length,
-    [feed.flights],
-  );
-  const countries = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const { country } of feed.flights) {
-      if (country) counts.set(country, (counts.get(country) ?? 0) + 1);
-    }
-    return [...counts].sort(([a], [b]) => a.localeCompare(b));
-  }, [feed.flights]);
-  const activeFilterCount = (Object.keys(DEFAULT_FILTERS) as (keyof Filters)[]).filter(
-    (key) => filters[key] !== DEFAULT_FILTERS[key],
-  ).length;
-
-  const observed = selectedId ? feed.history.get(selectedId) : undefined;
-  const track = useMemo(
-    () => dropSpikes(joinTrack(details?.track ?? NO_TRACK, observed ?? NO_TRACK)),
-    [details, observed],
-  );
-  const route = useMemo(() => {
-    if (!details?.route || !selected) return null;
-    const { origin, destination } = details.route;
-    const fits = routeProgress(
-      [origin.latitude, origin.longitude],
-      [destination.latitude, destination.longitude],
-      [selected.latitude, selected.longitude],
-    );
-    return fits && details.route;
-  }, [details, selected]);
-  const overlay = useMemo(() => {
-    if (!selected) return null;
-    const position: LatLng = [selected.latitude, selected.longitude];
-    const airports = route ? [route.origin, route.destination] : [];
-    return {
-      flown: fillGaps(track.map((point): LatLng => [point.latitude, point.longitude])),
-      ahead: route
-        ? greatCircle(position, [route.destination.latitude, route.destination.longitude])
-        : [],
-      airports: airports.map((airport) => ({
-        position: [airport.latitude, airport.longitude] as LatLng,
-        label: airport.iata ?? airport.icao,
-      })),
-    };
-  }, [selected, route, track]);
-
   const select = useCallback((id: string | null) => {
-    setSelectedId(id);
+    setSelected(id);
     setFollowing(false);
     setFromList(false);
     if (id === null) setCockpitOpen(false);
     else setListOpen(false);
-    const url = new URL(window.location.href);
-    if (id) url.searchParams.set("flight", id);
-    else url.searchParams.delete("flight");
-    window.history.replaceState(null, "", url);
-  }, []);
+  }, [setSelected]);
 
   /** Selecting from a list also moves the map; clicking the map does not. */
   const selectAndShow = useCallback(
@@ -201,10 +115,10 @@ export default function FlightDashboard() {
           ref={mapRef}
           flights={onMap}
           selectedId={selectedId}
-          overlay={overlay}
+          overlay={selection.overlay}
           settings={settings}
           showWeather={showWeather}
-          following={following && liveFlight !== null}
+          following={following && selection.isLive}
           onSelect={select}
           onViewChange={handleViewChange}
           onFollowEnd={stopFollowing}
@@ -216,8 +130,8 @@ export default function FlightDashboard() {
         <SearchPanel
           feed={feed}
           flightsInView={inView}
-          flights={filtered}
-          filtersActive={activeFilterCount > 0}
+          flights={matching}
+          filtersActive={activeCount > 0}
           routeSearch={{
             ...routeSearch,
             // A new route takes over the map from whichever flight was open.
@@ -235,7 +149,7 @@ export default function FlightDashboard() {
           open={listOpen}
           onOpenChange={setListOpen}
           onSelectFlight={selectAndShow}
-          onClearFilters={() => setFilters(DEFAULT_FILTERS)}
+          onClearFilters={clearFilters}
           onHome={() => {
             select(null);
             setListOpen(false);
@@ -243,7 +157,7 @@ export default function FlightDashboard() {
             goTo([30, 15], isWide() ? 3 : 2);
           }}
         />
-        {detailsOpen && !listOpen && (
+        {(selected || selection.missing) && !listOpen && (
           <section
             aria-label="Flight details"
             className="panel pointer-events-auto mt-auto flex min-h-0 flex-col overflow-hidden max-md:max-h-[65%]"
@@ -252,11 +166,11 @@ export default function FlightDashboard() {
               <FlightCard
                 key={selected.id}
                 flight={selected}
-                signalLost={!liveFlight}
-                details={details}
-                loading={detailsLoading}
-                route={route}
-                track={track}
+                signalLost={!selection.isLive}
+                details={selection.details}
+                loading={selection.loading}
+                route={selection.route}
+                track={selection.track}
                 settings={settings}
                 isFollowing={following}
                 onClose={closeCard}
@@ -265,14 +179,14 @@ export default function FlightDashboard() {
                 onOpenCockpit={() => setCockpitOpen(true)}
               />
             ) : (
-              <MissingFlight id={selectedId} onClose={() => select(null)} />
+              <MissingFlight id={selectedId!} onClose={() => select(null)} />
             )}
           </section>
         )}
       </div>
 
       <div className={`pointer-events-none absolute right-3 top-[4.25rem] z-10 flex flex-col items-end gap-2 md:right-4 md:top-4 ${listOpen ? "max-md:hidden" : ""}`}>
-        <FeedStatus feed={feed} count={airborneCount} refreshing={refreshing} onRefresh={refresh} />
+        <FeedStatus feed={feed} count={airborne} refreshing={refreshing} onRefresh={refresh} />
         {showWeather && weatherStatus && (
           <p role="status" className="panel rounded-full! px-4 py-2 text-xs text-muted">
             {weatherStatus}
@@ -292,10 +206,10 @@ export default function FlightDashboard() {
             listOpen={listOpen}
             onToggleList={() => setListOpen((open) => !open)}
             filters={filters}
-            activeFilterCount={activeFilterCount}
-            onFiltersChange={(change) => setFilters((current) => ({ ...current, ...change }))}
+            activeFilterCount={activeCount}
+            onFiltersChange={changeFilters}
             countries={countries}
-            matchCount={filtered.length}
+            matchCount={matching.length}
             settings={settings}
             onSettingsChange={updateSettings}
             showWeather={showWeather}
@@ -314,82 +228,6 @@ export default function FlightDashboard() {
           flight={selected}
           settings={settings}
           onClose={() => setCockpitOpen(false)}
-        />
-      )}
-    </div>
-  );
-}
-
-function FeedStatus({
-  feed,
-  count,
-  refreshing,
-  onRefresh,
-}: {
-  feed: ReturnType<typeof useLiveFlights>["feed"];
-  count: number;
-  refreshing: boolean;
-  onRefresh: () => void;
-}) {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    const timer = setInterval(() => setNow(Date.now()), 1_000);
-    return () => clearInterval(timer);
-  }, []);
-
-  if (feed.snapshotAt === null) {
-    return feed.failed ? (
-      <div role="alert" className="panel pointer-events-auto max-w-72 p-4 text-sm">
-        <p className="font-bold">Flights didn’t load</p>
-        <p className="mt-1 text-muted">The position feed isn’t answering. The next try is automatic.</p>
-        <button type="button" onClick={onRefresh} className="mt-3 h-9 rounded-full bg-sunk px-4 hover:bg-line">
-          Try now
-        </button>
-      </div>
-    ) : (
-      <p role="status" className="panel rounded-full! px-4 py-2.5 text-sm text-muted">
-        Loading flights…
-      </p>
-    );
-  }
-
-  const age = (now - feed.snapshotAt) / 1000;
-  const delayed = feed.failed || feed.stale || age > 120;
-  const updated = `Updated ${formatAge(age)}`;
-  return (
-    <button
-      type="button"
-      onClick={onRefresh}
-      disabled={refreshing}
-      title={`${updated}. Click to refresh.`}
-      className="panel pointer-events-auto flex h-10 items-center gap-2 rounded-full! px-4 text-sm md:h-12"
-    >
-      <span className={`size-2 rounded-full ${delayed ? "bg-danger" : "bg-good"} ${refreshing ? "animate-pulse" : ""}`} />
-      <span>
-        <strong className="tabular-nums">{formatCount(count)}</strong> in the air
-      </span>
-      {feed.loaded < 1 ? (
-        <span className="text-muted">{Math.round(feed.loaded * 100)}% loaded</span>
-      ) : (
-        delayed && <span className="text-danger">{updated}</span>
-      )}
-    </button>
-  );
-}
-
-function ZoomControls({ map }: { map: React.RefObject<FlightMapHandle | null> }) {
-  return (
-    <div className="panel pointer-events-auto flex flex-col p-1 max-md:hidden">
-      <ToolButton icon="plus" label="Zoom in" onClick={() => map.current?.zoomIn()} />
-      <ToolButton icon="minus" label="Zoom out" onClick={() => map.current?.zoomOut()} />
-      {document.fullscreenEnabled && (
-        <ToolButton
-          icon="expand"
-          label="Full screen"
-          onClick={() => {
-            if (document.fullscreenElement) void document.exitFullscreen();
-            else void document.documentElement.requestFullscreen();
-          }}
         />
       )}
     </div>

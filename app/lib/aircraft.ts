@@ -5,7 +5,7 @@ import type {
   TrackPoint,
 } from "../components/types.ts";
 import { countryFromHex } from "./countries.ts";
-import { distanceKm } from "./geo.ts";
+import { distanceKm, type Bounds } from "./geo.ts";
 
 const METERS_TO_FEET = 3.28084;
 const MPS_TO_KNOTS = 1.94384;
@@ -202,6 +202,27 @@ export function matchesFilters(
   if (filters.maxSpeed < limits.speed && (speedKts == null || speedKts > filters.maxSpeed))
     return false;
   return true;
+}
+
+export function flightsInBounds(flights: Flight[], { south, north, west, east }: Bounds) {
+  return flights.filter(({ latitude, longitude }) => {
+    if (latitude < south || latitude > north) return false;
+    // Bounds may run past ±180° when the map has been dragged around.
+    const shifted = longitude + 360 * Math.ceil((west - longitude) / 360);
+    return shifted <= east;
+  });
+}
+
+export const countAirborne = (flights: Flight[]) =>
+  flights.filter((flight) => !flight.onGround).length;
+
+/** Countries of registration in alphabetical order, with their totals. */
+export function countByCountry(flights: Flight[]) {
+  const counts = new Map<string, number>();
+  for (const { country } of flights) {
+    if (country) counts.set(country, (counts.get(country) ?? 0) + 1);
+  }
+  return [...counts].sort(([a], [b]) => a.localeCompare(b));
 }
 
 /** Best matches first: exact, then prefix, then anywhere in the text. */

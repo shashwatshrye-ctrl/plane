@@ -3,7 +3,7 @@
 import L from "leaflet";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { mapPalette } from "../lib/altitudeScale";
-import type { LatLng } from "../lib/geo";
+import type { Bounds, LatLng } from "../lib/geo";
 import { AircraftCanvas, type RouteOverlay } from "./AircraftCanvas";
 import { tintedTiles } from "./tintedTiles";
 import type { Flight, MapType, Settings } from "./types";
@@ -34,7 +34,7 @@ const RADAR_REFRESH_MS = 5 * 60_000;
 export interface ViewState {
   center: { lat: number; lon: number };
   zoom: number;
-  bounds: { south: number; north: number; west: number; east: number };
+  bounds: Bounds;
 }
 
 export interface FlightMapHandle {

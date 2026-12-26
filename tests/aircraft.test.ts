@@ -1,10 +1,12 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  countByCountry,
   dropSpikes,
   extendHistory,
   fromOpenSky,
   fromReadsb,
+  flightsInBounds,
   fromReadsbTrace,
   joinTrack,
   matchesFilters,
@@ -218,4 +220,20 @@ test("a fresh region replaces its own flights and keeps the newest reports", () 
   assert.deepEqual(merged.map(({ id }) => id), ["elsewhere", "newer", "new"]);
   assert.equal(merged[1].region, 2);
   assert.equal(merged[2].region, 1);
+});
+
+test("flights are found in view even when the map runs past the date line", () => {
+  const fiji = flight({ latitude: -18, longitude: 178 });
+  const samoa = flight({ latitude: -14, longitude: -172 });
+  const paris = flight({ latitude: 49, longitude: 2 });
+  const pacific = { south: -30, north: 0, west: 170, east: 200 };
+  assert.deepEqual(flightsInBounds([fiji, samoa, paris], pacific), [fiji, samoa]);
+});
+
+test("countries are totalled in alphabetical order, skipping unknown ones", () => {
+  const from = (country: string | null) => flight({ country });
+  assert.deepEqual(countByCountry([from("Peru"), from(null), from("Chile"), from("Peru")]), [
+    ["Chile", 1],
+    ["Peru", 2],
+  ]);
 });
