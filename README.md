@@ -15,6 +15,20 @@ Live site: [planetrackig.vercel.app](https://planetrackig.vercel.app/)
 - Rain radar, day, night and satellite themes, and a choice of units
 - Shareable links to a single aircraft (`/?flight=<icao address>`)
 
+## Where things are
+
+- `app/flight-dashboard.tsx` puts the page together
+- `app/components/nav` navigation bar, phone tabs and the panel they open
+- `app/components/search` flight search and airport search
+- `app/components/lists` flight list and traffic summary
+- `app/components/details` flight card, altitude chart and cockpit view
+- `app/components/map` the map, aircraft drawing, base layers and rain radar
+- `app/components/tools` map buttons and their menus
+- `app/components/ui` icons, sliders, switches and bars used in several places
+- `app/hooks` live data, selection, filters and settings
+- `app/lib` calculations, data sources and shared types
+- `app/api` the endpoints the page calls
+
 ## Run locally
 
 ```bash

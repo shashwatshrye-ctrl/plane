@@ -2,6 +2,7 @@ import type { Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { emergencyLabel } from "../../lib/aircraft";
 import { altitudeColor, mapPalette, type MapPalette } from "../../lib/altitudeScale";
 import { deadReckon, unwrapLine, type LatLng } from "../../lib/geo";
+import type { RouteOverlay } from "../../lib/routeOverlay";
 import type { Flight } from "../../lib/types";
 
 /** Straight-line prediction is only trusted this long after a report. */
@@ -16,12 +17,6 @@ const HELICOPTER = new Path2D(
   "M11 2h2v4.2l6.3-3.6 1 1.8L14 8v5l1 1v2l-2 .5V21h2v1.5H9V21h2v-4.5L9 16v-2l1-1V8L3.7 4.4l1-1.8L11 6.2z",
 );
 const GROUND = new Path2D("M12 7a5 5 0 1 1 0 10 5 5 0 0 1 0-10z");
-
-export interface RouteOverlay {
-  flown: LatLng[];
-  ahead: LatLng[];
-  airports: { position: LatLng; label: string }[];
-}
 
 interface Options {
   selectedId: string | null;

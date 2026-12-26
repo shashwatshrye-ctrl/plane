@@ -1,7 +1,13 @@
-import type { RouteOverlay } from "../components/map/AircraftCanvas";
 import type { Airport, Flight, FlightRoute, TrackPoint } from "./types";
 import { airportCode } from "./airports";
 import { fillGaps, greatCircle, routeProgress, type LatLng } from "./geo";
+
+/** What the map draws for the selected flight. */
+export interface RouteOverlay {
+  flown: LatLng[];
+  ahead: LatLng[];
+  airports: { position: LatLng; label: string }[];
+}
 
 const at = (place: Airport | Flight | TrackPoint): LatLng => [place.latitude, place.longitude];
 

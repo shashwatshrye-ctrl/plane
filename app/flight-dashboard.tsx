@@ -2,18 +2,20 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CockpitHudModal from "./components/details/CockpitHudModal";
-import BottomTabs from "./components/nav/BottomTabs";
-import FlightCard, { MissingFlight } from "./components/details/FlightCard";
-import { FlightsInView, TrafficSummary } from "./components/lists/FlightList";
+import FlightCard from "./components/details/FlightCard";
+import MissingFlight from "./components/details/MissingFlight";
+import FlightsInView from "./components/lists/FlightsInView";
+import TrafficSummary from "./components/lists/TrafficSummary";
 import FlightMap, { type FlightMapHandle, type ViewState } from "./components/map/FlightMap";
-import MapTools, { AltitudeLegend } from "./components/map/MapTools";
+import BottomTabs from "./components/nav/BottomTabs";
 import NavBar from "./components/nav/NavBar";
-import RouteChip from "./components/search/RouteChip";
-import RouteSearch from "./components/search/RouteSearch";
-import type { Flight } from "./lib/types";
 import ViewPanel from "./components/nav/ViewPanel";
 import type { View } from "./components/nav/views";
-import ZoomControls from "./components/map/ZoomControls";
+import RouteChip from "./components/search/RouteChip";
+import RouteSearch from "./components/search/RouteSearch";
+import AltitudeLegend from "./components/tools/AltitudeLegend";
+import MapTools from "./components/tools/MapTools";
+import ZoomControls from "./components/tools/ZoomControls";
 import { useFilters } from "./hooks/useFilters";
 import { useLiveFlights, type MapView } from "./hooks/useLiveFlights";
 import { useRouteSearch } from "./hooks/useRouteSearch";
@@ -22,6 +24,7 @@ import { useSettings } from "./hooks/useSettings";
 import { useVisibleFlights } from "./hooks/useVisibleFlights";
 import { countAirborne, countByCountry } from "./lib/aircraft";
 import type { LatLng } from "./lib/geo";
+import type { Flight } from "./lib/types";
 
 const isWide = () => window.matchMedia("(min-width: 48rem)").matches;
 

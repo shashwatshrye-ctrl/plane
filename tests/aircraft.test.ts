@@ -15,6 +15,7 @@ import {
   toFlight,
 } from "../app/lib/aircraft.ts";
 import { DEFAULT_FILTERS, type Flight } from "../app/lib/types.ts";
+import { trafficStats } from "../app/lib/traffic.ts";
 import { countryFromHex } from "../app/lib/countries.ts";
 
 const LIMITS = { altitude: 45_000, speed: 650 };
@@ -236,4 +237,18 @@ test("countries are totalled in alphabetical order, skipping unknown ones", () =
     ["Chile", 1],
     ["Peru", 2],
   ]);
+});
+
+test("traffic totals leave out aircraft on the ground", () => {
+  const stats = trafficStats([
+    flight({ country: "Peru", altitudeFt: 35_000, speedKts: 400, verticalRateFpm: 1_200, onGround: false }),
+    flight({ country: "Peru", altitudeFt: 5_000, speedKts: 200, verticalRateFpm: -900, onGround: false }),
+    flight({ country: "Chile", altitudeFt: 0, speedKts: 10, verticalRateFpm: 0, onGround: true }),
+  ]);
+  assert.equal(stats.airborne, 2);
+  assert.equal(stats.climbing, 1);
+  assert.equal(stats.descending, 1);
+  assert.equal(stats.speed, 300);
+  assert.deepEqual(stats.countries, [["Peru", 2]]);
+  assert.equal(stats.bands.reduce((sum, total) => sum + total, 0), 2);
 });

@@ -4,32 +4,12 @@ import L from "leaflet";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import { mapPalette } from "../../lib/altitudeScale";
 import type { Bounds, LatLng } from "../../lib/geo";
-import { AircraftCanvas, type RouteOverlay } from "./AircraftCanvas";
-import { tintedTiles } from "./tintedTiles";
-import type { Flight, MapType, Settings } from "../../lib/types";
-
-const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
-const ESRI_CREDIT = 'Map &copy; <a href="https://www.esri.com">Esri</a>';
-
-const GREY = `${ESRI}/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`;
-
-const BASE_LAYERS: Record<MapType, { base: (options: L.GridLayerOptions) => L.GridLayer; labels: string }> = {
-  light: {
-    base: (options) => tintedTiles(GREY, "day", options),
-    labels: `${ESRI}/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
-  },
-  dark: {
-    base: (options) => tintedTiles(GREY, "night", options),
-    labels: `${ESRI}/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
-  },
-  satellite: {
-    base: (options) => L.tileLayer(`${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`, options),
-    labels: `${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`,
-  },
-};
-
-const RADAR_INDEX = "https://api.rainviewer.com/public/weather-maps.json";
-const RADAR_REFRESH_MS = 5 * 60_000;
+import type { RouteOverlay } from "../../lib/routeOverlay";
+import type { Flight, Settings } from "../../lib/types";
+import { AircraftCanvas } from "./AircraftCanvas";
+import { addBaseLayers } from "./baseLayers";
+import { centerFor, clearArea, nearestCopy } from "./clearArea";
+import { addRainRadar } from "./rainRadar";
 
 export interface ViewState {
   center: { lat: number; lon: number };
@@ -58,24 +38,6 @@ interface FlightMapProps {
   onViewChange: (view: ViewState) => void;
   onFollowEnd: () => void;
   onWeatherStatus: (status: string | null) => void;
-}
-
-/** Longitude of the world copy closest to what is on screen now. */
-function nearestCopy(map: L.Map, lon: number) {
-  return lon + 360 * Math.round((map.getCenter().lng - lon) / 360);
-}
-
-/** The part of the map the flight card leaves free. */
-function clearArea(map: L.Map) {
-  const { x, y } = map.getSize();
-  const area = x < 768 ? { left: 0, bottom: 270 } : { left: 416, bottom: 0 };
-  return { ...area, center: L.point((area.left + x) / 2, (y - area.bottom) / 2) };
-}
-
-/** Where the map has to be centred for a place to appear in the clear area. */
-function centerFor(map: L.Map, position: LatLng, zoom: number) {
-  const shift = map.getSize().divideBy(2).subtract(clearArea(map).center);
-  return map.unproject(map.project(position, zoom).add(shift), zoom);
 }
 
 export default function FlightMap({
@@ -183,54 +145,12 @@ export default function FlightMap({
   }, []);
 
   useEffect(() => {
-    if (!instance) return;
-    const { base, labels } = BASE_LAYERS[mapType];
-    const options = { maxZoom: 16, maxNativeZoom: 16, attribution: ESRI_CREDIT };
-    const layers = [base({ ...options, zIndex: 1 }), L.tileLayer(labels, { ...options, zIndex: 2 })];
-    layers.forEach((layer) => layer.addTo(instance.map));
-    return () => layers.forEach((layer) => layer.remove());
+    if (instance) return addBaseLayers(instance.map, mapType);
   }, [instance, mapType]);
 
   useEffect(() => {
     if (!instance || !showWeather) return;
-    const controller = new AbortController();
-    let layer: L.TileLayer | null = null;
-
-    async function load() {
-      try {
-        const response = await fetch(RADAR_INDEX, { signal: controller.signal });
-        if (!response.ok) throw new Error(`Radar answered ${response.status}`);
-        const index = (await response.json()) as {
-          host: string;
-          radar: { past: { time: number; path: string }[] };
-        };
-        const latest = index.radar.past.at(-1);
-        if (!latest) throw new Error("No radar frames");
-        const next = L.tileLayer(`${index.host}${latest.path}/256/{z}/{x}/{y}/2/1_1.png`, {
-          opacity: 0.6,
-          maxNativeZoom: 7,
-          maxZoom: 16,
-          pane: "rain",
-          attribution: 'Radar: <a href="https://www.rainviewer.com">RainViewer</a>',
-        }).addTo(instance!.map);
-        layer?.remove();
-        layer = next;
-        const time = new Date(latest.time * 1000).toISOString().slice(11, 16);
-        handlers.current.onWeatherStatus(`Rain radar from ${time} UTC`);
-      } catch {
-        if (!controller.signal.aborted && !layer) {
-          handlers.current.onWeatherStatus("Rain radar is unavailable right now");
-        }
-      }
-    }
-    void load();
-    const timer = setInterval(load, RADAR_REFRESH_MS);
-    return () => {
-      controller.abort();
-      clearInterval(timer);
-      layer?.remove();
-      handlers.current.onWeatherStatus(null);
-    };
+    return addRainRadar(instance.map, (status) => handlers.current.onWeatherStatus(status));
   }, [instance, showWeather]);
 
   useEffect(() => instance?.aircraft.setFlights(flights), [instance, flights]);

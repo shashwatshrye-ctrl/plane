@@ -1,8 +1,8 @@
 "use client";
 
 import type { RefObject } from "react";
-import type { FlightMapHandle } from "./FlightMap";
-import { ToolButton } from "./MapTools";
+import type { FlightMapHandle } from "../map/FlightMap";
+import ToolButton from "./ToolButton";
 
 export default function ZoomControls({ map }: { map: RefObject<FlightMapHandle | null> }) {
   return (

@@ -2,7 +2,8 @@
 
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { searchFlights } from "../../lib/aircraft";
-import { ColumnHeads, FlightRow } from "../lists/FlightList";
+import ColumnHeads from "../lists/ColumnHeads";
+import FlightRow from "../lists/FlightRow";
 import { Icon } from "../ui/Icon";
 import type { Flight, Settings } from "../../lib/types";
 
