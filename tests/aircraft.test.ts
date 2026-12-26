@@ -5,6 +5,7 @@ import {
   extendHistory,
   fromOpenSky,
   fromReadsb,
+  fromReadsbTrace,
   joinTrack,
   matchesFilters,
   searchFlights,
@@ -151,4 +152,29 @@ test("altitudes are kept within what aircraft can really report", () => {
   assert.equal(withAltitude(-70), 0);
   assert.equal(withAltitude(27_340), null);
   assert.equal(withAltitude(13_716), 45_000);
+});
+
+test("readsb traces give the current leg only, without the wait at the gate", () => {
+  const track = fromReadsbTrace({
+    timestamp: 1000,
+    trace: [
+      [0, 10, 10, 30_000, 400, 90, 2],
+      [100, 11, 11, "ground", 0, 90, 0],
+      [200, 11, 11, "ground", 0, 90, 3],
+      [300, 11, 11.01, "ground", 5, 90, 0],
+      [400, 11, 11.02, "ground", 120, 90, 0],
+      [500, 11.1, 11.1, 2_000, 180, 90, 0],
+      [600, 11.3, 11.4, 9_000, 280, 90, 0],
+    ],
+  });
+  assert.deepEqual(track.map((point) => point.time), [1400, 1500, 1600]);
+  assert.deepEqual(track.map((point) => point.altitudeFt), [0, 2_000, 9_000]);
+  assert.deepEqual(fromReadsbTrace({ error: "not found" }), []);
+});
+
+test("long traces are thinned but keep the latest position", () => {
+  const trace = Array.from({ length: 5_000 }, (_, i) => [i, i / 1000, 0, 30_000, 400, 0, 0]);
+  const track = fromReadsbTrace({ timestamp: 0, trace });
+  assert.ok(track.length <= 401);
+  assert.equal(track.at(-1)!.time, 4_999);
 });

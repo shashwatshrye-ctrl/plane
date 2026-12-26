@@ -1,17 +1,12 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import BottomToolbar from "./components/BottomToolbar";
 import CockpitHudModal from "./components/CockpitHudModal";
-import FlightDossier, { MissingFlight } from "./components/FlightDossier";
-import FlightMap, {
-  type FlightMapHandle,
-  type MapInsets,
-  type ViewState,
-} from "./components/FlightMap";
+import FlightDeck, { MissingFlight } from "./components/FlightDeck";
+import FlightMap, { type FlightMapHandle, type ViewState } from "./components/FlightMap";
 import { Icon, type IconName } from "./components/Icon";
-import LeftWidgets from "./components/LeftWidgets";
-import TopNavBar from "./components/TopNavBar";
+import MapTools, { AltitudeLegend } from "./components/MapTools";
+import Sidebar from "./components/Sidebar";
 import {
   ALTITUDE_LIMIT,
   DEFAULT_FILTERS,
@@ -45,7 +40,7 @@ export default function FlightDashboard() {
   const [selectedId, setSelectedId] = useState(readSharedFlight);
   const [lastSeen, setLastSeen] = useState<Flight | null>(null);
   const [filters, setFilters] = useState(DEFAULT_FILTERS);
-  const [listOpen, setListOpen] = useState(isWide);
+  const [listOpen, setListOpen] = useState(false);
   const [following, setFollowing] = useState(false);
   const [cockpitOpen, setCockpitOpen] = useState(false);
   const [showWeather, setShowWeather] = useState(false);
@@ -128,12 +123,6 @@ export default function FlightDashboard() {
     };
   }, [selected, route, track]);
 
-  const insets = useMemo<MapInsets>(() => {
-    if (!isWide()) return { left: 0, right: 0, bottom: detailsOpen ? window.innerHeight * 0.5 : 0 };
-    const listVisible = listOpen && (!detailsOpen || window.innerWidth >= 1152);
-    return { left: listVisible ? 336 : 0, right: detailsOpen ? 376 : 0, bottom: 0 };
-  }, [detailsOpen, listOpen]);
-
   const select = useCallback((id: string | null) => {
     setSelectedId(id);
     setFollowing(false);
@@ -148,13 +137,10 @@ export default function FlightDashboard() {
   const selectAndShow = useCallback(
     (flight: Flight) => {
       select(flight.id);
-      if (!isWide()) setListOpen(false);
-      const right = isWide() ? 376 : 0;
-      const bottom = isWide() ? 0 : window.innerHeight * 0.5;
-      const left = isWide() && listOpen && window.innerWidth >= 1152 ? 336 : 0;
-      mapRef.current?.focusFlight(flight, { left, right, bottom });
+      setListOpen(false);
+      mapRef.current?.focusFlight(flight);
     },
-    [select, listOpen],
+    [select],
   );
 
   const goTo = useCallback((center: LatLng, zoom: number) => {
@@ -167,8 +153,8 @@ export default function FlightDashboard() {
   useEffect(() => {
     if (!selected || sharedId.current !== selected.id) return;
     sharedId.current = null;
-    mapRef.current?.focusFlight(selected, insets);
-  }, [selected, insets]);
+    mapRef.current?.focusFlight(selected);
+  }, [selected]);
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
@@ -198,114 +184,106 @@ export default function FlightDashboard() {
   const stopFollowing = useCallback(() => setFollowing(false), []);
 
   return (
-    <div className="flex h-dvh flex-col overflow-hidden">
+    <div
+      data-theme={settings.mapType === "light" ? "day" : "night"}
+      className="relative flex h-dvh flex-col overflow-hidden bg-surface text-ink md:flex-row"
+    >
       <h1 className="sr-only">Plane Tracker</h1>
-      <TopNavBar
+      <Sidebar
         feed={feed}
         airborneCount={airborneCount}
-        refreshing={refreshing}
+        flightsInView={inView}
+        flights={filtered}
+        filtersActive={activeFilterCount > 0}
+        selectedId={selectedId}
         settings={settings}
+        refreshing={refreshing}
+        open={listOpen}
+        onOpenChange={setListOpen}
         onRefresh={refresh}
         onSelectFlight={selectAndShow}
+        onClearFilters={() => setFilters(DEFAULT_FILTERS)}
         onHome={() => {
           select(null);
           goTo([30, 15], isWide() ? 3 : 2);
         }}
       />
 
-      <main className="relative min-h-0 flex-1">
-        <FlightMap
-          ref={mapRef}
-          flights={onMap}
-          selectedId={selectedId}
-          overlay={overlay}
-          settings={settings}
-          showWeather={showWeather}
-          following={following && liveFlight !== null}
-          insets={insets}
-          onSelect={select}
-          onViewChange={handleViewChange}
-          onFollowEnd={stopFollowing}
-          onWeatherStatus={setWeatherStatus}
-        />
-
-        {/* Panels float over the map; only the panels themselves take clicks. */}
-        <div className="pointer-events-none absolute inset-0 z-10 flex justify-between gap-3 md:p-3 md:pb-7">
-          {listOpen && (
-            <aside
-              aria-label="Flight list"
-              className={`panel pointer-events-auto flex w-full flex-col overflow-hidden max-md:absolute max-md:inset-x-0 max-md:bottom-16 max-md:h-[55%] max-md:animate-rise max-md:rounded-b-none md:max-h-full md:w-80 md:shrink-0 ${
-                detailsOpen ? "max-[72rem]:hidden" : ""
-              }`}
-            >
-              <LeftWidgets
-                flightsInView={inView}
-                flights={filtered}
-                loading={!loaded}
-                filtersActive={activeFilterCount > 0}
-                selectedId={selectedId}
-                settings={settings}
-                onSelectFlight={selectAndShow}
-                onClearFilters={() => setFilters(DEFAULT_FILTERS)}
-                onClose={() => setListOpen(false)}
-              />
-            </aside>
-          )}
-
-          <div className="flex min-w-0 flex-1 flex-col items-center justify-between">
-            <div className="flex w-full items-start justify-end gap-3 p-3 md:p-0">
-              <Notice feed={feed} onRetry={refresh} />
+      <main className="relative flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="relative min-h-0 flex-1">
+          <FlightMap
+            ref={mapRef}
+            flights={onMap}
+            selectedId={selectedId}
+            overlay={overlay}
+            settings={settings}
+            showWeather={showWeather}
+            following={following && liveFlight !== null}
+            onSelect={select}
+            onViewChange={handleViewChange}
+            onFollowEnd={stopFollowing}
+            onWeatherStatus={setWeatherStatus}
+          />
+          <div className="pointer-events-none absolute inset-0 flex flex-col justify-between p-3 pb-7">
+            <Notice feed={feed} onRetry={refresh} />
+            <div className="mt-auto flex items-end justify-between gap-3">
+              <div className="space-y-2 max-md:invisible">
+                {showWeather && weatherStatus && (
+                  <p role="status" className="panel w-fit px-2.5 py-1 text-xs text-muted">
+                    {weatherStatus}
+                  </p>
+                )}
+                {settings.colorByAltitude && <AltitudeLegend settings={settings} />}
+              </div>
               <MapControls map={mapRef} />
             </div>
-            <BottomToolbar
-              listOpen={listOpen && !(detailsOpen && !isWide())}
-              onToggleList={() => {
-                if (!isWide() && detailsOpen) {
-                  select(null);
-                  setListOpen(true);
-                } else setListOpen((open) => !open);
-              }}
-              filters={filters}
-              activeFilterCount={activeFilterCount}
-              onFiltersChange={(change) => setFilters((current) => ({ ...current, ...change }))}
-              countries={countries}
-              matchCount={filtered.length}
-              settings={settings}
-              onSettingsChange={updateSettings}
-              showWeather={showWeather}
-              weatherStatus={weatherStatus}
-              onToggleWeather={() => setShowWeather((shown) => !shown)}
-              onGoTo={goTo}
-            />
           </div>
-
-          {detailsOpen && (
-            <aside
-              aria-label="Flight details"
-              className="panel pointer-events-auto flex w-full animate-rise flex-col overflow-hidden max-md:absolute max-md:inset-x-0 max-md:bottom-16 max-md:h-[55%] max-md:rounded-b-none md:max-h-full md:w-90 md:shrink-0 md:self-start"
-            >
-              {selected ? (
-                <FlightDossier
-                  key={selected.id}
-                  flight={selected}
-                  signalLost={!liveFlight}
-                  details={details}
-                  loading={detailsLoading}
-                  route={route}
-                  track={track}
-                  settings={settings}
-                  isFollowing={following}
-                  onClose={() => select(null)}
-                  onCenter={() => mapRef.current?.focusFlight(selected, insets)}
-                  onToggleFollow={() => setFollowing((on) => !on)}
-                  onOpenCockpit={() => setCockpitOpen(true)}
-                />
-              ) : (
-                <MissingFlight id={selectedId} onClose={() => select(null)} />
-              )}
-            </aside>
-          )}
         </div>
+
+        {detailsOpen && (
+          <section
+            aria-label="Flight details"
+            className="z-10 flex shrink-0 animate-rise flex-col border-t-3 border-accent bg-surface max-xl:h-[46%] xl:h-64"
+          >
+            {selected ? (
+              <FlightDeck
+                key={selected.id}
+                flight={selected}
+                signalLost={!liveFlight}
+                details={details}
+                loading={detailsLoading}
+                route={route}
+                track={track}
+                settings={settings}
+                isFollowing={following}
+                onClose={() => select(null)}
+                onCenter={() => mapRef.current?.focusFlight(selected)}
+                onToggleFollow={() => setFollowing((on) => !on)}
+                onOpenCockpit={() => setCockpitOpen(true)}
+              />
+            ) : (
+              <MissingFlight id={selectedId} onClose={() => select(null)} />
+            )}
+          </section>
+        )}
+
+        <MapTools
+          listOpen={listOpen}
+          onToggleList={() => setListOpen((open) => !open)}
+          filters={filters}
+          activeFilterCount={activeFilterCount}
+          onFiltersChange={(change) => setFilters((current) => ({ ...current, ...change }))}
+          countries={countries}
+          matchCount={filtered.length}
+          settings={settings}
+          onSettingsChange={updateSettings}
+          showWeather={showWeather}
+          onToggleWeather={() => setShowWeather((shown) => !shown)}
+          onGoTo={(center, zoom) => {
+            setListOpen(false);
+            goTo(center, zoom);
+          }}
+        />
       </main>
 
       {cockpitOpen && selected && (
@@ -329,10 +307,10 @@ function Notice({
   const [dismissed, setDismissed] = useState(false);
   if (feed.failed && feed.snapshotAt === null) {
     return (
-      <div role="alert" className="panel pointer-events-auto mx-auto max-w-sm px-4 py-3 text-sm">
-        <p className="font-medium">Live flights could not be loaded</p>
+      <div role="alert" className="panel pointer-events-auto mx-auto max-w-sm px-4 py-3 text-sm md:mt-12">
+        <p className="font-bold">Live flights could not be loaded</p>
         <p className="mt-0.5 text-muted">The data source isn’t answering. Trying again automatically.</p>
-        <button type="button" onClick={onRetry} className="mt-2 font-medium text-accent hover:underline">
+        <button type="button" onClick={onRetry} className="mt-2 font-bold text-accent hover:underline">
           Try now
         </button>
       </div>
@@ -340,7 +318,7 @@ function Notice({
   }
   if (feed.source === "adsblol" && !dismissed) {
     return (
-      <div role="status" className="panel pointer-events-auto mx-auto flex max-w-sm gap-2 py-2.5 pl-4 pr-2 text-sm text-muted">
+      <div role="status" className="panel pointer-events-auto ml-auto flex max-w-80 gap-2 py-2 pl-3 pr-1 text-xs text-muted max-xl:md:mt-12">
         <p>
           OpenSky isn’t answering, so coverage is partial: major hubs plus the area you zoom into.
         </p>
@@ -348,7 +326,7 @@ function Notice({
           type="button"
           onClick={() => setDismissed(true)}
           aria-label="Dismiss"
-          className="grid size-7 shrink-0 place-items-center rounded-md hover:text-ink"
+          className="grid size-7 shrink-0 place-items-center hover:text-ink"
         >
           <Icon name="close" />
         </button>
@@ -374,7 +352,7 @@ function MapControls({ map }: { map: React.RefObject<FlightMapHandle | null> }) 
     ]);
   }
   return (
-    <div className="panel pointer-events-auto flex flex-col divide-y divide-line overflow-hidden">
+    <div className="panel pointer-events-auto flex flex-col divide-y divide-line overflow-hidden max-md:mb-1">
       {buttons.map(([icon, label, onClick]) => (
         <button
           key={label}
@@ -382,7 +360,7 @@ function MapControls({ map }: { map: React.RefObject<FlightMapHandle | null> }) 
           onClick={onClick}
           aria-label={label}
           title={label}
-          className="grid size-10 place-items-center -outline-offset-2 hover:bg-raised"
+          className="grid size-10 place-items-center -outline-offset-2 hover:bg-sunk"
         >
           <Icon name={icon} />
         </button>

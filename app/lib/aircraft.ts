@@ -93,6 +93,31 @@ export function fromReadsb(input: unknown): AircraftRow | null {
   ];
 }
 
+const NEW_LEG = 2;
+const MAX_TRACE_POINTS = 400;
+
+/** Reads a readsb trace, which covers a whole day, down to the current leg. */
+export function fromReadsbTrace(input: unknown): TrackPoint[] {
+  const { timestamp, trace } = (input ?? {}) as { timestamp?: unknown; trace?: unknown };
+  if (!isNumber(timestamp) || !Array.isArray(trace)) return [];
+  const legStart = trace.findLastIndex((entry) => (Number(entry?.[6]) & NEW_LEG) !== 0);
+  const points: TrackPoint[] = [];
+  for (const entry of trace.slice(Math.max(0, legStart))) {
+    if (!isNumber(entry?.[0]) || !isNumber(entry[1]) || !isNumber(entry[2])) continue;
+    points.push({
+      time: Math.round(timestamp + entry[0]),
+      latitude: coordinate(entry[1]),
+      longitude: coordinate(entry[2]),
+      altitudeFt: entry[3] === "ground" ? 0 : plausibleAltitude(entry[3]),
+    });
+  }
+  // Start at the last point on the runway rather than hours at the gate.
+  const airborne = points.findIndex((point) => point.altitudeFt !== 0);
+  const flown = airborne > 0 ? points.slice(airborne - 1) : points;
+  const every = Math.ceil(flown.length / MAX_TRACE_POINTS);
+  return flown.filter((_, index) => index % every === 0 || index === flown.length - 1);
+}
+
 export function toFlight(row: AircraftRow, snapshotAt: number): Flight {
   return {
     id: row[0],

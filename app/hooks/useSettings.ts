@@ -5,13 +5,13 @@ import type { Settings } from "../components/types";
 
 const STORAGE_KEY = "plane-tracker:settings";
 
-const DEFAULTS: Settings = {
-  mapType: "dark",
+const defaults = (): Settings => ({
+  mapType: matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light",
   altitudeUnit: "ft",
   speedUnit: "kts",
   colorByAltitude: true,
   showLabels: true,
-};
+});
 
 const CHOICES = {
   mapType: ["dark", "satellite", "light"],
@@ -28,9 +28,9 @@ function readSettings(): Settings {
     const valid = Object.entries(CHOICES).filter(([key, choices]) =>
       (choices as unknown[]).includes(saved?.[key]),
     );
-    return { ...DEFAULTS, ...Object.fromEntries(valid.map(([key]) => [key, saved[key]])) };
+    return { ...defaults(), ...Object.fromEntries(valid.map(([key]) => [key, saved[key]])) };
   } catch {
-    return DEFAULTS;
+    return defaults();
   }
 }
 

@@ -1,15 +1,18 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { B612, B612_Mono } from "next/font/google";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
+// Commissioned by Airbus for reading on cockpit screens.
+const b612 = B612({
+  variable: "--font-b612",
+  weight: ["400", "700"],
   subsets: ["latin"],
 });
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
+const b612Mono = B612_Mono({
+  variable: "--font-b612-mono",
+  weight: ["400", "700"],
   subsets: ["latin"],
 });
 
@@ -20,7 +23,10 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#14171b",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f8fafb" },
+    { media: "(prefers-color-scheme: dark)", color: "#0e1826" },
+  ],
   viewportFit: "cover",
 };
 
@@ -30,7 +36,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+    <html lang="en" className={`${b612.variable} ${b612Mono.variable}`}>
       <body className="font-sans antialiased">{children}</body>
     </html>
   );

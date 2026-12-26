@@ -8,9 +8,10 @@ Live site: [planetrackig.vercel.app](https://planetrackig.vercel.app/)
 
 - Shows every aircraft in the live feed on one canvas map, moving smoothly between position reports
 - Search by callsign, ICAO address, registration or country (press `/`)
-- Flight details: route and progress, photo, aircraft type, altitude chart, follow mode and a cockpit view
+- Flight deck: the flight drawn from the side between its two airports, with photo, aircraft type, live readings, follow mode and a cockpit view
+- A list of the flights in view, and a traffic summary by altitude and country
 - Filters for altitude, speed, country of registration, ground traffic and emergency squawks
-- Rain radar, three map styles, and a choice of units
+- Rain radar, day, night and satellite themes, and a choice of units
 - Shareable links to a single aircraft (`/?flight=<icao address>`)
 
 ## Run locally
@@ -34,7 +35,7 @@ OPENSKY_CLIENT_SECRET=your-client-secret
 | Data | Source |
 | --- | --- |
 | Positions and flown tracks | [OpenSky Network](https://opensky-network.org) |
-| Positions when OpenSky is unreachable | [adsb.lol](https://adsb.lol) |
+| Positions and tracks when OpenSky is unreachable | [adsb.lol](https://adsb.lol) |
 | Routes, aircraft types and photos | [adsbdb](https://www.adsbdb.com) |
 | Rain radar | [RainViewer](https://www.rainviewer.com) |
 | Map tiles | [Esri](https://www.esri.com) |

@@ -1,18 +1,50 @@
-/** One amber scale from low (deep) to high (pale), so brightness means height. */
-export const ALTITUDE_STEPS = [
-  { from: 0, color: "#d9660a" },
-  { from: 10_000, color: "#ef8e12" },
-  { from: 20_000, color: "#f7b90f" },
-  { from: 30_000, color: "#ffdc4d" },
-  { from: 40_000, color: "#fff4bd" },
-];
+import type { MapType } from "../components/types";
 
-export const PLAIN_COLOR = "#f7ce00";
-export const GROUND_COLOR = "#8d97a3";
-export const SELECTED_COLOR = "#4cc2ff";
-export const EMERGENCY_COLOR = "#ff5c52";
+export const ALTITUDE_BANDS = [0, 10_000, 20_000, 30_000, 40_000];
 
-export function altitudeColor(feet: number | null) {
-  if (feet == null) return GROUND_COLOR;
-  return (ALTITUDE_STEPS.findLast((step) => feet >= step.from) ?? ALTITUDE_STEPS[0]).color;
+export interface MapPalette {
+  /** One blue ramp, low to high, always moving away from the map's own tone. */
+  altitude: string[];
+  plain: string;
+  ground: string;
+  selected: string;
+  emergency: string;
+  outline: string;
+  label: string;
+  halo: string;
+}
+
+const DAY: MapPalette = {
+  altitude: ["#6f9cc2", "#4a82b2", "#2f6599", "#1b477a", "#0d2a52"],
+  plain: "#1b477a",
+  ground: "#8a94a0",
+  selected: "#c4146a",
+  emergency: "#d9480f",
+  outline: "#ffffff",
+  label: "#12233d",
+  halo: "rgba(255, 255, 255, 0.9)",
+};
+
+const NIGHT: MapPalette = {
+  altitude: ["#4d7ba8", "#6b9bc6", "#93bbde", "#bfdaf0", "#f2f8fd"],
+  plain: "#bfdaf0",
+  ground: "#76869a",
+  selected: "#ff7ab5",
+  emergency: "#ff8a4c",
+  outline: "#0a1320",
+  label: "#e6edf5",
+  halo: "rgba(10, 19, 32, 0.9)",
+};
+
+/** Satellite imagery is dark enough overall to share the night colours. */
+export function mapPalette(mapType: MapType) {
+  return mapType === "light" ? DAY : NIGHT;
+}
+
+export function altitudeBand(feet: number) {
+  return Math.max(0, ALTITUDE_BANDS.findLastIndex((from) => feet >= from));
+}
+
+export function altitudeColor(feet: number | null, palette: MapPalette) {
+  return feet === null ? palette.ground : palette.altitude[altitudeBand(feet)];
 }

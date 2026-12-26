@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { ALTITUDE_STEPS } from "../lib/altitudeScale";
+import { ALTITUDE_BANDS, mapPalette } from "../lib/altitudeScale";
 import { convertAltitude, formatAltitude, formatCount, formatSpeed } from "../lib/format";
 import type { LatLng } from "../lib/geo";
 import { Icon, type IconName } from "./Icon";
@@ -28,14 +28,14 @@ const PLACES: { name: string; center: LatLng; zoom: number }[] = [
 ];
 
 const MAP_TYPES: [MapType, string][] = [
-  ["dark", "Dark"],
+  ["light", "Day"],
+  ["dark", "Night"],
   ["satellite", "Satellite"],
-  ["light", "Light"],
 ];
 
 type Menu = "filters" | "places" | "display";
 
-interface BottomToolbarProps {
+interface MapToolsProps {
   listOpen: boolean;
   onToggleList: () => void;
   filters: Filters;
@@ -46,15 +46,14 @@ interface BottomToolbarProps {
   settings: Settings;
   onSettingsChange: (change: Partial<Settings>) => void;
   showWeather: boolean;
-  weatherStatus: string | null;
   onToggleWeather: () => void;
   onGoTo: (center: LatLng, zoom: number) => void;
 }
 
-export default function BottomToolbar(props: BottomToolbarProps) {
+export default function MapTools(props: MapToolsProps) {
   const [menu, setMenu] = useState<Menu | null>(null);
   const rootRef = useRef<HTMLDivElement>(null);
-  const { settings, activeFilterCount, showWeather } = props;
+  const { activeFilterCount, showWeather } = props;
 
   useEffect(() => {
     if (!menu) return;
@@ -78,44 +77,13 @@ export default function BottomToolbar(props: BottomToolbarProps) {
   const toggle = (name: Menu) => setMenu((current) => (current === name ? null : name));
 
   return (
-    <div
-      ref={rootRef}
-      className="pointer-events-auto relative flex w-full flex-col items-center gap-2 md:w-auto"
-    >
-      {menu && (
-        <div
-          role="group"
-          aria-label={menu === "filters" ? "Filters" : menu === "places" ? "Go to" : "Display"}
-          className="panel absolute bottom-full z-10 mb-2 max-h-[min(30rem,calc(100dvh-10rem))] w-[min(22rem,calc(100vw-1.5rem))] animate-rise overflow-y-auto p-4"
-        >
-          {menu === "filters" && <FilterMenu {...props} />}
-          {menu === "places" && (
-            <PlacesMenu
-              onGoTo={(center, zoom) => {
-                props.onGoTo(center, zoom);
-                setMenu(null);
-              }}
-            />
-          )}
-          {menu === "display" && <DisplayMenu {...props} />}
-        </div>
-      )}
-
-      <div className="hidden flex-col items-center gap-2 md:flex">
-        {showWeather && props.weatherStatus && (
-          <p role="status" className="rounded-md bg-surface/90 px-2.5 py-1 text-xs text-muted">
-            {props.weatherStatus}
-          </p>
-        )}
-        {settings.colorByAltitude && <AltitudeLegend unit={settings.altitudeUnit} />}
-      </div>
-
+    <div ref={rootRef} className="z-10 shrink-0 max-md:relative md:absolute md:left-3 md:top-3">
       <div
         role="toolbar"
         aria-label="Map tools"
-        className="flex w-full justify-around border-t border-line bg-surface px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 md:panel md:w-auto md:gap-1 md:p-1"
+        className="flex bg-surface max-md:h-14 max-md:border-t max-md:border-line md:panel md:divide-x md:divide-line"
       >
-        <ToolButton icon="list" active={props.listOpen} onClick={props.onToggleList}>
+        <ToolButton icon="list" active={props.listOpen} onClick={props.onToggleList} phoneOnly>
           Flights
         </ToolButton>
         <ToolButton icon="filter" active={menu === "filters"} expanded={menu === "filters"} badge={activeFilterCount} onClick={() => toggle("filters")}>
@@ -131,6 +99,25 @@ export default function BottomToolbar(props: BottomToolbarProps) {
           Display
         </ToolButton>
       </div>
+
+      {menu && (
+        <div
+          role="group"
+          aria-label={menu === "filters" ? "Filters" : menu === "places" ? "Go to" : "Display"}
+          className="panel absolute max-h-[min(32rem,calc(100dvh-9rem))] animate-rise overflow-y-auto p-4 max-md:inset-x-2 max-md:bottom-full max-md:mb-2 md:left-0 md:top-full md:mt-2 md:w-88"
+        >
+          {menu === "filters" && <FilterMenu {...props} />}
+          {menu === "places" && (
+            <PlacesMenu
+              onGoTo={(center, zoom) => {
+                props.onGoTo(center, zoom);
+                setMenu(null);
+              }}
+            />
+          )}
+          {menu === "display" && <DisplayMenu {...props} />}
+        </div>
+      )}
     </div>
   );
 }
@@ -140,6 +127,7 @@ function ToolButton({
   active,
   expanded,
   badge = 0,
+  phoneOnly = false,
   onClick,
   children,
 }: {
@@ -148,6 +136,7 @@ function ToolButton({
   /** Set for buttons that open a menu; the others are plain on/off toggles. */
   expanded?: boolean;
   badge?: number;
+  phoneOnly?: boolean;
   onClick: () => void;
   children: string;
 }) {
@@ -157,14 +146,18 @@ function ToolButton({
       onClick={onClick}
       aria-pressed={expanded === undefined ? active : undefined}
       aria-expanded={expanded}
-      className={`relative flex min-h-12 min-w-14 flex-col items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium md:min-h-9 md:flex-row md:gap-2 md:px-3 md:text-sm ${
-        active ? "bg-raised text-accent" : "text-ink hover:bg-raised"
+      className={`relative flex items-center justify-center gap-1 text-xs -outline-offset-2 max-md:flex-1 max-md:flex-col md:h-10 md:gap-2 md:px-3.5 md:text-sm ${
+        phoneOnly ? "md:hidden" : ""
+      } ${
+        !active ? "hover:bg-sunk" : expanded ? "bg-sunk font-bold" : "bg-accent text-accent-ink"
       }`}
     >
       <Icon name={icon} className="size-5 md:size-4" />
       {children}
       {badge > 0 && (
-        <span className="grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[11px] font-semibold text-surface max-md:absolute max-md:right-1.5 max-md:top-0.5">
+        <span
+          className="grid h-4 min-w-4 place-items-center rounded-full px-1 text-[11px] font-bold max-md:absolute max-md:right-2 max-md:top-1 bg-accent text-accent-ink"
+        >
           {badge}
           <span className="sr-only"> active</span>
         </span>
@@ -173,18 +166,25 @@ function ToolButton({
   );
 }
 
-function AltitudeLegend({ unit }: { unit: Settings["altitudeUnit"] }) {
+/** A colour tape with the limits written between the bands they separate. */
+export function AltitudeLegend({ settings }: { settings: Settings }) {
+  const { altitude } = mapPalette(settings.mapType);
+  const unit = settings.altitudeUnit;
   return (
-    <div className="flex items-center gap-3 rounded-md bg-surface/90 px-2.5 py-1 text-xs text-muted">
-      <span>Altitude ({unit})</span>
-      {ALTITUDE_STEPS.map(({ from, color }, index) => (
-        <span key={from} className="flex items-center gap-1 tabular-nums">
-          <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
-          {index === 0
-            ? "Low"
-            : `${formatCount(Math.round(convertAltitude(from, unit) / 100) / 10)}k+`}
-        </span>
-      ))}
+    <div className="panel px-2.5 py-1.5 text-[11px] text-muted">
+      <div className="mb-1">Altitude, thousands of {unit === "m" ? "metres" : "feet"}</div>
+      <div className="flex gap-0.5">
+        {altitude.map((color) => (
+          <span key={color} className="h-2 w-9" style={{ backgroundColor: color }} />
+        ))}
+      </div>
+      <div className="mt-0.5 flex tabular-nums">
+        {ALTITUDE_BANDS.map((from) => (
+          <span key={from} className="w-9.5">
+            {formatCount(Math.round(convertAltitude(from, unit) / 1000))}
+          </span>
+        ))}
+      </div>
     </div>
   );
 }
@@ -196,7 +196,7 @@ function FilterMenu({
   matchCount,
   settings,
   activeFilterCount,
-}: BottomToolbarProps) {
+}: MapToolsProps) {
   const { minAltitude, maxAltitude, maxSpeed } = filters;
   return (
     <div className="space-y-4 text-sm">
@@ -266,7 +266,7 @@ function FilterMenu({
           type="button"
           disabled={activeFilterCount === 0}
           onClick={() => onFiltersChange(DEFAULT_FILTERS)}
-          className="font-medium text-accent hover:underline disabled:text-muted disabled:no-underline"
+          className="font-bold text-accent hover:underline disabled:text-muted disabled:no-underline"
         >
           Clear filters
         </button>
@@ -296,7 +296,7 @@ function PlacesMenu({ onGoTo }: { onGoTo: (center: LatLng, zoom: number) => void
       <button
         type="button"
         onClick={goToMyLocation}
-        className="col-span-2 flex items-center gap-2 rounded-lg px-3 py-2 text-left font-medium text-accent hover:bg-raised"
+        className="col-span-2 flex items-center gap-2 px-3 py-2 text-left font-bold text-accent hover:bg-sunk"
       >
         <Icon name="locate" /> Near me
       </button>
@@ -310,7 +310,7 @@ function PlacesMenu({ onGoTo }: { onGoTo: (center: LatLng, zoom: number) => void
           key={name}
           type="button"
           onClick={() => onGoTo(center, zoom)}
-          className="rounded-lg px-3 py-2 text-left hover:bg-raised"
+          className="px-3 py-2 text-left hover:bg-sunk"
         >
           {name}
         </button>
@@ -319,7 +319,7 @@ function PlacesMenu({ onGoTo }: { onGoTo: (center: LatLng, zoom: number) => void
   );
 }
 
-function DisplayMenu({ settings, onSettingsChange }: BottomToolbarProps) {
+function DisplayMenu({ settings, onSettingsChange }: MapToolsProps) {
   return (
     <div className="space-y-4 text-sm">
       <Choice
@@ -372,7 +372,7 @@ function Choice<Value extends string>({
         {options.map(([option, name]) => (
           <label
             key={option}
-            className="flex-1 cursor-pointer rounded-md py-1.5 text-center font-medium text-muted hover:text-ink has-checked:bg-line has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-accent"
+            className="flex-1 cursor-pointer rounded-xs py-1.5 text-center text-muted hover:text-ink has-checked:bg-ink has-checked:font-bold has-checked:text-surface has-focus-visible:outline-2 has-focus-visible:outline-accent"
           >
             <input
               type="radio"
@@ -406,7 +406,7 @@ function Toggle({
         role="switch"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
-        className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-line transition-colors before:absolute before:left-0.5 before:top-0.5 before:size-4 before:rounded-full before:bg-ink before:transition-transform checked:bg-accent checked:before:translate-x-4 checked:before:bg-surface"
+        className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-muted transition-colors before:absolute before:left-0.5 before:top-0.5 before:size-4 before:rounded-full before:bg-surface before:transition-transform checked:bg-accent checked:before:translate-x-4 checked:before:bg-accent-ink"
       />
     </label>
   );
@@ -430,7 +430,7 @@ function Slider({
     <label className="block">
       <span className="mb-1.5 flex justify-between">
         {label}
-        <span className="tabular-nums text-muted">{shown}</span>
+        <span className="text-xs tabular-nums text-muted">{shown}</span>
       </span>
       <input
         type="range"

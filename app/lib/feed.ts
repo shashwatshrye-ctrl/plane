@@ -1,5 +1,5 @@
 import type { AircraftRow, FeedResponse, FeedSource, TrackPoint } from "../components/types";
-import { fromOpenSky, fromReadsb, plausibleAltitude } from "./aircraft";
+import { fromOpenSky, fromReadsb, fromReadsbTrace, plausibleAltitude } from "./aircraft";
 
 /*
  * Server-side aircraft feed.
@@ -143,6 +143,24 @@ const pendingCells = new Map<string, Promise<void>>();
 let recentCalls: number[] = [];
 let adsbLolPausedUntil = 0;
 
+/** One rate-limited adsb.lol call; null when the allowance is used up. */
+async function adsbLol(path: string, callLimit: number): Promise<unknown> {
+  const now = Date.now();
+  recentCalls = recentCalls.filter((time) => now - time < 60_000);
+  if (now < adsbLolPausedUntil || recentCalls.length >= callLimit) return null;
+  recentCalls.push(now);
+  const response = await fetch(`https://api.adsb.lol${path}`, {
+    cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
+  });
+  if (response.status === 429) {
+    const retry = Number(response.headers.get("retry-after")) || 60;
+    adsbLolPausedUntil = Date.now() + Math.min(retry, 300) * 1000;
+  }
+  if (!response.ok) throw new Error(`adsb.lol answered ${response.status}`);
+  return response.json();
+}
+
 async function refreshCell(lat: number, lon: number, lifetime: number, callLimit: number) {
   const key = `${lat},${lon}`;
   const cached = cells.get(key);
@@ -150,23 +168,12 @@ async function refreshCell(lat: number, lon: number, lifetime: number, callLimit
   const running = pendingCells.get(key);
   if (running) return running;
 
-  const now = Date.now();
-  recentCalls = recentCalls.filter((time) => now - time < 60_000);
-  if (now < adsbLolPausedUntil || recentCalls.length >= callLimit) return;
-  recentCalls.push(now);
-
   const task = (async () => {
     try {
-      const response = await fetch(
-        `https://api.adsb.lol/v2/lat/${lat}/lon/${lon}/dist/250`,
-        { cache: "no-store", signal: AbortSignal.timeout(8_000) },
-      );
-      if (response.status === 429) {
-        const retry = Number(response.headers.get("retry-after")) || 60;
-        adsbLolPausedUntil = Date.now() + Math.min(retry, 300) * 1000;
-      }
-      if (!response.ok) throw new Error(`adsb.lol answered ${response.status}`);
-      const data = (await response.json()) as { ac?: unknown[] };
+      const data = (await adsbLol(`/v2/lat/${lat}/lon/${lon}/dist/250`, callLimit)) as {
+        ac?: unknown[];
+      } | null;
+      if (!data) return;
       cells.delete(key);
       cells.set(key, {
         aircraft: (data.ac ?? []).map(fromReadsb).filter((row) => row !== null),
@@ -253,10 +260,14 @@ export async function getFeed(view: View | null): Promise<FeedResponse | null> {
   return fallback && respond(fallback, "adsblol", false, 30_000);
 }
 
-/** The path flown so far. Empty when OpenSky has none or cannot be reached. */
-export async function getTrack(icao: string): Promise<TrackPoint[]> {
-  if (!isOpenSkyAvailable()) return [];
-  const response = await openSky(`/tracks/all?icao24=${icao}&time=0`);
+async function openSkyTrack(icao: string): Promise<TrackPoint[]> {
+  let response: Response;
+  try {
+    response = await openSky(`/tracks/all?icao24=${icao}&time=0`);
+  } catch (error) {
+    openSkyPausedUntil = Date.now() + UNREACHABLE_PAUSE_MS;
+    throw error;
+  }
   if (!response.ok) return [];
   const data = (await response.json()) as { path?: unknown[] };
   const points: TrackPoint[] = [];
@@ -272,4 +283,14 @@ export async function getTrack(icao: string): Promise<TrackPoint[]> {
     });
   }
   return points;
+}
+
+/** The path flown so far, from whichever source is in use. May be empty. */
+export async function getTrack(icao: string): Promise<TrackPoint[]> {
+  // Use the same source as the map, so the first click never waits on OpenSky.
+  if (snapshot && isOpenSkyAvailable()) return openSkyTrack(icao);
+  const trace = await adsbLol(`/1/trace/full/${icao}`, CALLS_PER_MINUTE);
+  // Throwing keeps the route from caching "no track" while calls are used up.
+  if (trace === null) throw new Error("adsb.lol call allowance is used up");
+  return fromReadsbTrace(trace);
 }

@@ -1,19 +1,12 @@
 import type { Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { emergencyLabel } from "../lib/aircraft";
-import {
-  altitudeColor,
-  EMERGENCY_COLOR,
-  GROUND_COLOR,
-  PLAIN_COLOR,
-  SELECTED_COLOR,
-} from "../lib/altitudeScale";
+import { altitudeColor, mapPalette, type MapPalette } from "../lib/altitudeScale";
 import { deadReckon, unwrapLine, type LatLng } from "../lib/geo";
 import type { Flight } from "./types";
 
 /** Straight-line prediction is only trusted this long after a report. */
 const MAX_PREDICTION_S = 90;
 const CORRECTION_MS = 1_200;
-const OUTLINE = "#14171b";
 
 
 const PLANE = new Path2D(
@@ -34,6 +27,7 @@ interface Options {
   selectedId: string | null;
   colorByAltitude: boolean;
   showLabels: boolean;
+  palette: MapPalette;
 }
 
 interface DrawnFlight {
@@ -81,7 +75,12 @@ export class AircraftCanvas {
   private corrections = new Map<string, LatLng>();
   private correctionStart = 0;
   private overlay: RouteOverlay | null = null;
-  private options: Options = { selectedId: null, colorByAltitude: true, showLabels: true };
+  private options: Options = {
+    selectedId: null,
+    colorByAltitude: true,
+    showLabels: true,
+    palette: mapPalette("light"),
+  };
   private drawn: DrawnFlight[] = [];
   private hoveredId: string | null = null;
   private frame = 0;
@@ -94,7 +93,7 @@ export class AircraftCanvas {
     this.map = map;
     this.canvas = canvas;
     this.context = canvas.getContext("2d")!;
-    this.font = `600 11px ${getComputedStyle(canvas).fontFamily}`;
+    this.font = `700 11px ${getComputedStyle(canvas).fontFamily}`;
     map.on("move viewreset resize", this.invalidate);
     map.on("zoomanim", this.handleZoomAnimation);
     map.on("zoomend", this.handleZoomEnd);
@@ -174,6 +173,12 @@ export class AircraftCanvas {
     return [position[0] + offset[0] * share, position[1] + offset[1] * share];
   }
 
+  /** Where the selected aircraft is drawn, or null when there is none. */
+  selectedPosition(): LatLng | null {
+    const flight = this.flights.find((item) => item.id === this.options.selectedId);
+    return flight ? this.positionOf(flight) : null;
+  }
+
   private predict(flight: Flight, now: number): LatLng {
     const { latitude, longitude, heading, speedKts, onGround, positionAt } = flight;
     if (onGround || heading == null || !speedKts) return [latitude, longitude];
@@ -245,7 +250,7 @@ export class AircraftCanvas {
     const copies: number[] = [];
     for (let copy = firstCopy; copy <= lastCopy; copy++) copies.push(copy * world);
 
-    const { selectedId, colorByAltitude, showLabels } = this.options;
+    const { selectedId, colorByAltitude, showLabels, palette } = this.options;
     const selected = this.flights.find((flight) => flight.id === selectedId);
     const selectedPosition = selected && this.positionOf(selected, now);
     if (this.overlay && selectedPosition) {
@@ -274,34 +279,42 @@ export class AircraftCanvas {
           continue;
         }
         const color = flight.onGround
-          ? GROUND_COLOR
+          ? palette.ground
           : colorByAltitude
-            ? altitudeColor(flight.altitudeFt)
-            : PLAIN_COLOR;
+            ? altitudeColor(flight.altitudeFt, palette)
+            : palette.plain;
         this.drawIcon(flight, x, point.y, size, color);
         labels.push({ flight, x, y: point.y });
       }
     }
 
     ctx.font = this.font;
-    if (showLabels && zoom >= 7) {
+    if (showLabels && zoom >= 8) {
       // Skip any label that would land on one already drawn.
       const taken = new Set<string>();
       for (const { x, y } of last) reserveLabel(taken, x, y);
       for (const { flight, x, y } of labels) {
         if (flight.onGround || !reserveLabel(taken, x, y)) continue;
-        this.drawText(flight.callsign, x, y + size / 2 + 11, "#e6eaee");
+        this.drawText(flight.callsign, x, y + size / 2 + 11);
       }
     }
     for (const { flight, x, y } of last) {
       const isSelected = flight.id === selectedId;
+      const emergency = emergencyLabel(flight.squawk) !== null;
       const color = isSelected
-        ? SELECTED_COLOR
-        : emergencyLabel(flight.squawk)
-          ? EMERGENCY_COLOR
-          : "#ffffff";
+        ? palette.selected
+        : emergency
+          ? palette.emergency
+          : altitudeColor(flight.altitudeFt, palette);
+      if (emergency) {
+        ctx.beginPath();
+        ctx.arc(x, y, size, 0, Math.PI * 2);
+        ctx.strokeStyle = palette.emergency;
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
       this.drawIcon(flight, x, y, size * (isSelected ? 1.5 : 1.3), color);
-      this.drawText(flight.callsign, x, y + size * 0.75 + 12, "#ffffff");
+      this.drawText(flight.callsign, x, y + size * 0.75 + 13);
     }
     if (selectedPosition) this.selectedMoved?.(selectedPosition);
   }
@@ -313,6 +326,7 @@ export class AircraftCanvas {
     shift: number,
   ) {
     const { context: ctx } = this;
+    const { palette } = this.options;
     const stroke = (points: LatLng[], dash: number[]) => {
       if (points.length < 2) return;
       ctx.beginPath();
@@ -323,12 +337,12 @@ export class AircraftCanvas {
       });
       ctx.lineJoin = "round";
       ctx.setLineDash(dash);
-      // A dark casing keeps the line readable on satellite and light maps.
-      ctx.strokeStyle = "rgba(15, 18, 22, 0.55)";
+      // A casing keeps the line readable over busy imagery.
+      ctx.strokeStyle = palette.halo;
       ctx.lineWidth = 5;
       ctx.stroke();
-      ctx.strokeStyle = SELECTED_COLOR;
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = palette.selected;
+      ctx.lineWidth = 2.5;
       ctx.stroke();
       ctx.setLineDash([]);
     };
@@ -341,25 +355,26 @@ export class AircraftCanvas {
     for (const airport of overlay.airports) {
       const [, anchored] = unwrapLine([position, airport.position]);
       const { x, y } = project(anchored);
-      ctx.fillStyle = OUTLINE;
-      ctx.strokeStyle = SELECTED_COLOR;
+      ctx.fillStyle = palette.outline;
+      ctx.strokeStyle = palette.selected;
       ctx.lineWidth = 2;
       ctx.beginPath();
       ctx.arc(x + shift, y, 4, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
-      this.drawText(airport.label, x + shift, y + 17, "#ffffff");
+      this.drawText(airport.label, x + shift, y + 18);
     }
   }
 
-  private drawText(text: string, x: number, y: number, color: string) {
+  private drawText(text: string, x: number, y: number) {
     const { context: ctx } = this;
+    const { label, halo } = this.options.palette;
     ctx.textAlign = "center";
     ctx.lineJoin = "round";
     ctx.lineWidth = 3;
-    ctx.strokeStyle = "rgba(15, 18, 22, 0.85)";
+    ctx.strokeStyle = halo;
     ctx.strokeText(text, x, y);
-    ctx.fillStyle = color;
+    ctx.fillStyle = label;
     ctx.fillText(text, x, y);
   }
 
@@ -380,7 +395,8 @@ export class AircraftCanvas {
   }
 
   private sprite(kind: "plane" | "helicopter" | "ground", size: number, color: string) {
-    const key = `${kind}|${size}|${color}`;
+    const { outline } = this.options.palette;
+    const key = `${kind}|${size}|${color}|${outline}`;
     let sprite = this.sprites.get(key);
     if (!sprite) {
       const ratio = Math.min(2, window.devicePixelRatio || 1);
@@ -393,7 +409,7 @@ export class AircraftCanvas {
       const path = kind === "plane" ? PLANE : kind === "helicopter" ? HELICOPTER : GROUND;
       ctx.lineJoin = "round";
       ctx.lineWidth = (2 * 24) / size;
-      ctx.strokeStyle = OUTLINE;
+      ctx.strokeStyle = outline;
       ctx.stroke(path);
       ctx.fillStyle = color;
       ctx.fill(path);
