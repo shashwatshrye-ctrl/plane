@@ -1,4 +1,4 @@
-export type FeedSource = "opensky" | "adsblol";
+export type FeedSource = "opensky" | "adsbfi";
 
 /**
  * Compact wire format for one aircraft, shared by every upstream feed:
@@ -26,18 +26,29 @@ export type AircraftRow = [
   string | null,
 ];
 
-export interface FeedResponse {
-  source: FeedSource;
-  /** Seconds since the server received this snapshot from upstream. */
-  ageSeconds: number;
-  /** True when upstream failed and an older snapshot is being served. */
-  stale: boolean;
-  /** How long the browser should wait before asking again. */
-  nextPollMs: number;
+export type FeedResponse =
+  | {
+      source: "opensky";
+      /** Seconds since the server received this snapshot from upstream. */
+      ageSeconds: number;
+      /** True when upstream failed and an older snapshot is being served. */
+      stale: boolean;
+      /** How long the browser should wait before asking again. */
+      nextPollMs: number;
+      aircraft: AircraftRow[];
+    }
+  /** The browser has to collect the world region by region instead. */
+  | { source: "adsbfi" };
+
+export interface RegionResponse {
+  /** Server time. Responses are cached, so an age would go out of date. */
+  fetchedAt: number;
   aircraft: AircraftRow[];
 }
 
 export interface Flight {
+  /** Which region it was collected in, when the world is loaded in parts. */
+  region?: number;
   id: string;
   callsign: string;
   hasCallsign: boolean;

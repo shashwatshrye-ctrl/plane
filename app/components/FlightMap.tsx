@@ -107,7 +107,7 @@ export default function FlightMap({
     L.control
       .attribution({ position: "bottomright", prefix: false })
       .addAttribution(
-        'Flights: <a href="https://opensky-network.org">OpenSky Network</a>, <a href="https://adsb.lol">adsb.lol</a>, <a href="https://www.adsbdb.com">adsbdb</a>',
+        'Flights: <a href="https://opensky-network.org">OpenSky Network</a>, <a href="https://adsb.fi">adsb.fi</a>, <a href="https://adsb.lol">adsb.lol</a>, <a href="https://www.adsbdb.com">adsbdb</a>',
       )
       .addTo(map);
     const aircraft = new AircraftCanvas(map, canvasRef.current!);

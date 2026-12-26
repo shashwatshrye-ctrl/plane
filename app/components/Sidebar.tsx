@@ -136,9 +136,9 @@ export default function Sidebar(props: SidebarProps) {
           )}
         </div>
         <FeedStatus {...props} />
-        {feed.source === "adsblol" && (
-          <p className="mt-2 text-xs text-muted max-md:hidden">
-            Partial coverage: major hubs, plus the area you zoom into.
+        {feed.loaded > 0 && feed.loaded < 1 && (
+          <p role="status" className="mt-2 text-xs text-muted max-md:hidden">
+            Loading the rest of the world, {Math.round(feed.loaded * 100)}% done.
           </p>
         )}
       </header>

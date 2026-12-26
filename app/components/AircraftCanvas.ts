@@ -5,7 +5,7 @@ import { deadReckon, unwrapLine, type LatLng } from "../lib/geo";
 import type { Flight } from "./types";
 
 /** Straight-line prediction is only trusted this long after a report. */
-const MAX_PREDICTION_S = 90;
+const MAX_PREDICTION_S = 150;
 const CORRECTION_MS = 1_200;
 
 

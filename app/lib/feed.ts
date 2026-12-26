@@ -1,13 +1,13 @@
-import type { AircraftRow, FeedResponse, FeedSource, TrackPoint } from "../components/types";
+import type { AircraftRow, FeedResponse, RegionResponse, TrackPoint } from "../components/types";
 import { fromOpenSky, fromReadsb, fromReadsbTrace, plausibleAltitude } from "./aircraft";
+import { REGIONS } from "./regions";
 
 /*
  * Server-side aircraft feed.
  *
- * OpenSky covers the whole world but meters requests by daily credits and does
- * not answer some cloud hosts at all. adsb.lol is open and needs no key, but
- * only answers for a 250 nm circle and allows roughly ten calls a minute. So
- * OpenSky is used whenever it works, and adsb.lol fills in when it does not.
+ * OpenSky answers for the whole world in one request but does not answer
+ * Vercel's servers. adsb.fi does, for one 250 nm circle a second, so there the
+ * browser collects the world region by region from CDN-cached responses.
  */
 
 const OPENSKY_API = "https://opensky-network.org/api";
@@ -101,7 +101,8 @@ async function fetchOpenSkySnapshot(): Promise<Snapshot> {
 }
 
 function isOpenSkyAvailable() {
-  return Date.now() >= openSkyPausedUntil;
+  // Asking from Vercel only costs every visitor a ten-second timeout.
+  return !process.env.VERCEL && Date.now() >= openSkyPausedUntil;
 }
 
 async function refreshOpenSky(): Promise<Snapshot | null> {
@@ -121,33 +122,93 @@ async function refreshOpenSky(): Promise<Snapshot | null> {
   }
 }
 
-/* ---------------------------------------------------------------- adsb.lol */
+/* ----------------------------------------------------------------- adsb.fi */
 
-const HUBS: [lat: number, lon: number][] = [
-  [50, 5],
-  [40, -75],
-  [34, -117],
-  [25, 55],
-  [22, 113],
-  [-33, 150],
-];
-const HUB_LIFETIME_MS = 3 * 60_000;
-const VIEW_LIFETIME_MS = 25_000;
+/** adsb.fi allows one request a second; the rest is slack for jitter. */
+const CIRCLE_SPACING_MS = 1_200;
+const REGION_LIFETIME_MS = 45_000;
+
+const regions = new Map<number, RegionResponse>();
+const pendingRegions = new Map<number, Promise<RegionResponse | null>>();
+let lastCircle: Promise<unknown> = Promise.resolve();
+let adsbFiPausedUntil = 0;
+
+/** Queues behind every other caller, keeping to one request at a time. */
+function fetchCircle(circle: [number, number]): Promise<Snapshot> {
+  const turn = lastCircle;
+  const spacing = turn.then(() => new Promise((resolve) => setTimeout(resolve, CIRCLE_SPACING_MS)));
+  const result = turn.then(() => requestCircle(circle));
+  lastCircle = Promise.all([spacing, result.catch(() => {})]);
+  return result;
+}
+
+async function requestCircle([lat, lon]: [number, number]): Promise<Snapshot> {
+  if (Date.now() < adsbFiPausedUntil) throw new Error("adsb.fi is paused");
+
+  const response = await fetch(
+    `https://opendata.adsb.fi/api/v3/lat/${lat}/lon/${lon}/dist/250`,
+    { cache: "no-store", signal: AbortSignal.timeout(10_000) },
+  );
+  if (response.status === 429 || response.status === 403) {
+    adsbFiPausedUntil = Date.now() + 60_000;
+  }
+  if (!response.ok) throw new Error(`adsb.fi answered ${response.status}`);
+  const data = (await response.json()) as { ac?: unknown[] };
+  return {
+    aircraft: (data.ac ?? []).map(fromReadsb).filter((row) => row !== null),
+    fetchedAt: Date.now(),
+  };
+}
+
+async function fetchRegion(index: number): Promise<RegionResponse | null> {
+  const results = await Promise.allSettled(REGIONS[index].map(fetchCircle));
+  const circles = results.flatMap((result) =>
+    result.status === "fulfilled" ? [result.value] : [],
+  );
+  // A partial answer would be cached and leave a hole in the map.
+  if (circles.length < results.length) {
+    const failure = results.find((result) => result.status === "rejected");
+    console.warn(`Region ${index} failed:`, String(failure?.reason));
+    return null;
+  }
+  const fetchedAt = Date.now();
+  const merged = new Map<string, AircraftRow>();
+  for (const circle of circles) {
+    const waited = Math.round((fetchedAt - circle.fetchedAt) / 1000);
+    for (const row of circle.aircraft) {
+      row[13] += waited;
+      const known = merged.get(row[0]);
+      if (!known || row[13] < known[13]) merged.set(row[0], row);
+    }
+  }
+  return { fetchedAt, aircraft: [...merged.values()] };
+}
+
+/** One group of neighbouring circles, or null when adsb.fi is not answering. */
+export async function getRegion(index: number): Promise<RegionResponse | null> {
+  const recent = regions.get(index);
+  if (recent && Date.now() - recent.fetchedAt < REGION_LIFETIME_MS) return recent;
+  let task = pendingRegions.get(index);
+  if (!task) {
+    task = fetchRegion(index).finally(() => pendingRegions.delete(index));
+    pendingRegions.set(index, task);
+  }
+  const region = await task;
+  if (region) regions.set(index, region);
+  return region;
+}
+
+/* ------------------------------------------------- adsb.lol, for tracks only */
+
 const CALLS_PER_MINUTE = 10;
-/** Hubs may not use these, so there is always room for the area in view. */
-const CALLS_KEPT_FOR_VIEWS = 4;
-const MAX_CELLS = 24;
-
-const cells = new Map<string, Snapshot>();
-const pendingCells = new Map<string, Promise<void>>();
 let recentCalls: number[] = [];
 let adsbLolPausedUntil = 0;
 
 /** One rate-limited adsb.lol call; null when the allowance is used up. */
-async function adsbLol(path: string, callLimit: number): Promise<unknown> {
+async function adsbLol(path: string): Promise<unknown> {
   const now = Date.now();
   recentCalls = recentCalls.filter((time) => now - time < 60_000);
-  if (now < adsbLolPausedUntil || recentCalls.length >= callLimit) return null;
+  if (now < adsbLolPausedUntil || recentCalls.length >= CALLS_PER_MINUTE) return null;
   recentCalls.push(now);
   const response = await fetch(`https://api.adsb.lol${path}`, {
     cache: "no-store",
@@ -161,83 +222,11 @@ async function adsbLol(path: string, callLimit: number): Promise<unknown> {
   return response.json();
 }
 
-async function refreshCell(lat: number, lon: number, lifetime: number, callLimit: number) {
-  const key = `${lat},${lon}`;
-  const cached = cells.get(key);
-  if (cached && Date.now() - cached.fetchedAt < lifetime) return;
-  const running = pendingCells.get(key);
-  if (running) return running;
-
-  const task = (async () => {
-    try {
-      const data = (await adsbLol(`/v2/lat/${lat}/lon/${lon}/dist/250`, callLimit)) as {
-        ac?: unknown[];
-      } | null;
-      if (!data) return;
-      cells.delete(key);
-      cells.set(key, {
-        aircraft: (data.ac ?? []).map(fromReadsb).filter((row) => row !== null),
-        fetchedAt: Date.now(),
-      });
-      if (cells.size > MAX_CELLS) cells.delete(cells.keys().next().value!);
-    } catch (error) {
-      console.warn("adsb.lol request failed:", String(error));
-    } finally {
-      pendingCells.delete(key);
-    }
-  })();
-  pendingCells.set(key, task);
-  return task;
-}
-
-async function adsbLolSnapshot(view: View | null): Promise<Snapshot | null> {
-  // The area being looked at goes first so it is never the one rate-limited.
-  const jobs: (Promise<void> | void)[] = [];
-  if (view && view.zoom >= 5) {
-    jobs.push(
-      refreshCell(Math.round(view.lat), Math.round(view.lon), VIEW_LIFETIME_MS, CALLS_PER_MINUTE),
-    );
-  }
-  for (const [lat, lon] of HUBS) {
-    jobs.push(
-      refreshCell(lat, lon, HUB_LIFETIME_MS, CALLS_PER_MINUTE - CALLS_KEPT_FOR_VIEWS),
-    );
-  }
-  await Promise.all(jobs);
-
-  const now = Date.now();
-  const merged = new Map<string, AircraftRow>();
-  for (const cell of cells.values()) {
-    const cellAge = Math.round((now - cell.fetchedAt) / 1000);
-    if (cellAge > 300) continue;
-    for (const row of cell.aircraft) {
-      const age = row[13] + cellAge;
-      const known = merged.get(row[0]);
-      if (known && known[13] <= age) continue;
-      const aged = [...row] as AircraftRow;
-      aged[13] = age;
-      merged.set(row[0], aged);
-    }
-  }
-  return merged.size ? { aircraft: [...merged.values()], fetchedAt: now } : null;
-}
-
 /* ------------------------------------------------------------- public API */
 
-export interface View {
-  lat: number;
-  lon: number;
-  zoom: number;
-}
-
-function respond(
-  data: Snapshot,
-  source: FeedSource,
-  stale: boolean,
-  nextPollMs: number,
-): FeedResponse {
+function respond(data: Snapshot, stale: boolean, nextPollMs: number): FeedResponse {
   return {
-    source,
+    source: "opensky",
     stale,
     nextPollMs,
     ageSeconds: Math.round((Date.now() - data.fetchedAt) / 1000),
@@ -245,19 +234,19 @@ function respond(
   };
 }
 
-export async function getFeed(view: View | null): Promise<FeedResponse | null> {
+/** The whole world at once, or a pointer to the regions when that fails. */
+export async function getFeed(): Promise<FeedResponse> {
   const lifetime = snapshotLifetime();
   const age = snapshot ? Date.now() - snapshot.fetchedAt : Infinity;
   if (snapshot && age < lifetime) {
-    return respond(snapshot, "opensky", false, Math.max(3_000, lifetime - age + 500));
+    return respond(snapshot, false, Math.max(3_000, lifetime - age + 500));
   }
   const fresh = await refreshOpenSky();
-  if (fresh) return respond(fresh, "opensky", false, snapshotLifetime() + 500);
+  if (fresh) return respond(fresh, false, snapshotLifetime() + 500);
   if (snapshot && Date.now() - snapshot.fetchedAt < MAX_STALE_MS) {
-    return respond(snapshot, "opensky", true, 20_000);
+    return respond(snapshot, true, 20_000);
   }
-  const fallback = await adsbLolSnapshot(view);
-  return fallback && respond(fallback, "adsblol", false, 30_000);
+  return { source: "adsbfi" };
 }
 
 async function openSkyTrack(icao: string): Promise<TrackPoint[]> {
@@ -289,7 +278,7 @@ async function openSkyTrack(icao: string): Promise<TrackPoint[]> {
 export async function getTrack(icao: string): Promise<TrackPoint[]> {
   // Use the same source as the map, so the first click never waits on OpenSky.
   if (snapshot && isOpenSkyAvailable()) return openSkyTrack(icao);
-  const trace = await adsbLol(`/1/trace/full/${icao}`, CALLS_PER_MINUTE);
+  const trace = await adsbLol(`/1/trace/full/${icao}`);
   // Throwing keeps the route from caching "no track" while calls are used up.
   if (trace === null) throw new Error("adsb.lol call allowance is used up");
   return fromReadsbTrace(trace);

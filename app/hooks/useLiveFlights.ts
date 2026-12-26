@@ -1,8 +1,10 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, type RefObject } from "react";
-import type { FeedResponse, FeedSource, Flight } from "../components/types";
-import { extendHistory, toFlight, type FlightHistory } from "../lib/aircraft";
+import type { FeedResponse, Flight, RegionResponse } from "../components/types";
+import { extendHistory, mergeRegion, toFlight, type FlightHistory } from "../lib/aircraft";
+import { distanceKm } from "../lib/geo";
+import { REGIONS } from "../lib/regions";
 
 export interface MapView {
   lat: number;
@@ -13,24 +15,55 @@ export interface MapView {
 export interface LiveFeed {
   flights: Flight[];
   history: FlightHistory;
-  source: FeedSource | null;
-  /** When the snapshot being shown was taken, as a browser timestamp. */
+  /** When the newest positions were collected, as a browser timestamp. */
   snapshotAt: number | null;
   stale: boolean;
   /** Set while the latest request failed; older flights stay on screen. */
   failed: boolean;
+  /** Share of the world loaded so far, 0 to 1. */
+  loaded: number;
 }
 
 const EMPTY: LiveFeed = {
   flights: [],
   history: new Map(),
-  source: null,
   snapshotAt: null,
   stale: false,
   failed: false,
+  loaded: 0,
 };
 
 const RETRY_MS = [5_000, 10_000, 20_000, 40_000];
+/** One pass over the regions takes at least this long once they are loaded. */
+const SWEEP_MS = 75_000;
+
+const pause = (ms: number, signal: AbortSignal) =>
+  new Promise<void>((resolve) => {
+    const timer = setTimeout(resolve, ms);
+    signal.addEventListener("abort", () => {
+      clearTimeout(timer);
+      resolve();
+    });
+  });
+
+async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
+  const response = await fetch(path, {
+    signal: AbortSignal.any([signal, AbortSignal.timeout(60_000)]),
+  });
+  if (!response.ok) throw new Error(`${path} answered ${response.status}`);
+  return (await response.json()) as T;
+}
+
+/** Whatever is on screen first, then the rest from busiest to quietest. */
+function regionOrder(view: MapView | null) {
+  const order = REGIONS.map((_, index) => index);
+  if (!view || view.zoom < 4) return order;
+  const distance = (index: number) =>
+    Math.min(...REGIONS[index].map((circle) => distanceKm(circle, [view.lat, view.lon])));
+  const near = order.filter((index) => distance(index) < 1_500);
+  near.sort((a, b) => distance(a) - distance(b));
+  return [...near, ...order.filter((index) => !near.includes(index))];
+}
 
 export function useLiveFlights(view: RefObject<MapView | null>) {
   const [feed, setFeed] = useState(EMPTY);
@@ -38,62 +71,93 @@ export function useLiveFlights(view: RefObject<MapView | null>) {
   const loadRef = useRef<() => void>(() => {});
 
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    let active: AbortController | null = null;
+    let active = new AbortController();
     let failures = 0;
+    const loadedRegions = new Set<number>();
 
-    async function load() {
-      clearTimeout(timer);
-      active?.abort();
+    /** Collects every region once; false when none of them answered. */
+    async function sweep(signal: AbortSignal) {
+      let answered = 0;
+      let misses = 0;
+      const gap = loadedRegions.size === REGIONS.length ? SWEEP_MS / REGIONS.length : 0;
+      for (const index of regionOrder(view.current)) {
+        try {
+          const region = await getJson<RegionResponse>(`/api/aircraft/region/${index}`, signal);
+          if (signal.aborted) return true;
+          answered++;
+          loadedRegions.add(index);
+          const fetchedAt = Math.min(region.fetchedAt, Date.now());
+          const flights = region.aircraft.map((row) => toFlight(row, fetchedAt));
+          setFeed((previous) => {
+            const merged = mergeRegion(previous.flights, flights, index, Date.now());
+            return {
+              flights: merged,
+              history: extendHistory(previous.history, merged),
+              snapshotAt: Math.max(previous.snapshotAt ?? 0, fetchedAt),
+              stale: false,
+              failed: false,
+              loaded: loadedRegions.size / REGIONS.length,
+            };
+          });
+          setRefreshing(false);
+        } catch {
+          if (signal.aborted) return true;
+          // Three misses in a row at the start mean the source is down.
+          if (!answered && ++misses >= 3) return false;
+        }
+        await pause(gap, signal);
+        if (signal.aborted) return true;
+      }
+      return answered > 0;
+    }
+
+    async function run() {
+      active.abort();
       const controller = new AbortController();
       active = controller;
-      let wait: number;
-      try {
-        const params = new URLSearchParams();
-        if (view.current) {
-          params.set("lat", view.current.lat.toFixed(1));
-          params.set("lon", view.current.lon.toFixed(1));
-          params.set("zoom", String(Math.floor(view.current.zoom)));
+      const { signal } = controller;
+      while (!signal.aborted) {
+        let wait = 0;
+        try {
+          const data = await getJson<FeedResponse>("/api/aircraft", signal);
+          if (data.source === "opensky") {
+            const snapshotAt = Date.now() - data.ageSeconds * 1000;
+            const flights = data.aircraft.map((row) => toFlight(row, snapshotAt));
+            setFeed((previous) => ({
+              flights,
+              history: extendHistory(previous.history, flights),
+              snapshotAt,
+              stale: data.stale,
+              failed: false,
+              loaded: 1,
+            }));
+            wait = data.nextPollMs;
+          } else if (!(await sweep(signal))) {
+            throw new Error("No region answered");
+          }
+          failures = 0;
+        } catch {
+          if (signal.aborted) return; // Replaced by a newer run.
+          setFeed((previous) => ({ ...previous, failed: true }));
+          wait = RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)];
         }
-        const response = await fetch(`/api/aircraft?${params}`, {
-          cache: "no-store",
-          signal: AbortSignal.any([controller.signal, AbortSignal.timeout(30_000)]),
-        });
-        if (!response.ok) throw new Error(`Feed answered ${response.status}`);
-        const data = (await response.json()) as FeedResponse;
-        const snapshotAt = Date.now() - data.ageSeconds * 1000;
-        const flights = data.aircraft.map((row) => toFlight(row, snapshotAt));
-        setFeed((previous) => ({
-          flights,
-          history: extendHistory(previous.history, flights),
-          source: data.source,
-          snapshotAt,
-          stale: data.stale,
-          failed: false,
-        }));
-        failures = 0;
-        wait = data.nextPollMs;
-      } catch {
-        if (controller.signal.aborted) return; // Replaced by a newer request.
-        setFeed((previous) => ({ ...previous, failed: true }));
-        wait = RETRY_MS[Math.min(failures++, RETRY_MS.length - 1)];
+        if (signal.aborted) return;
+        setRefreshing(false);
+        await pause(wait, signal);
       }
-      setRefreshing(false);
-      // A background tab costs API credits for nobody; resume when it returns.
-      if (!document.hidden) timer = setTimeout(load, wait);
     }
 
     function onVisibilityChange() {
-      if (document.hidden) clearTimeout(timer);
-      else void load();
+      // A background tab costs API calls for nobody; resume when it returns.
+      if (document.hidden) active.abort();
+      else void run();
     }
 
-    loadRef.current = () => void load();
-    void load();
+    loadRef.current = () => void run();
+    void run();
     document.addEventListener("visibilitychange", onVisibilityChange);
     return () => {
-      clearTimeout(timer);
-      active?.abort();
+      active.abort();
       document.removeEventListener("visibilitychange", onVisibilityChange);
     };
   }, [view]);

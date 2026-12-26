@@ -8,6 +8,7 @@ import {
   fromReadsbTrace,
   joinTrack,
   matchesFilters,
+  mergeRegion,
   searchFlights,
   toFlight,
 } from "../app/lib/aircraft.ts";
@@ -192,4 +193,20 @@ test("speeds no airliner could fly are treated as unknown", () => {
   assert.equal(speed(6, 34_000, 10), 6, "balloons drift slowly");
   assert.equal(speed(620, 38_000), 620, "jet stream tailwind");
   assert.equal(speed(40, 1_200), 40);
+});
+
+test("a fresh region replaces its own flights and keeps the newest reports", () => {
+  const now = 1_000_000;
+  const at = (id: string, positionAt: number, region: number) => flight({ id, positionAt, region });
+  const known = [
+    at("landed", now - 60_000, 1),
+    at("elsewhere", now - 60_000, 2),
+    at("newer", now - 1_000, 2),
+    at("ancient", now - 600_000, 2),
+  ];
+  const fresh = [flight({ id: "newer", positionAt: now - 9_000 }), flight({ id: "new", positionAt: now })];
+  const merged = mergeRegion(known, fresh, 1, now);
+  assert.deepEqual(merged.map(({ id }) => id), ["elsewhere", "newer", "new"]);
+  assert.equal(merged[1].region, 2);
+  assert.equal(merged[2].region, 1);
 });

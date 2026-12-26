@@ -63,7 +63,7 @@ const READSB_CATEGORIES: Record<string, number> = {
   C1: 16, C2: 17, C3: 18,
 };
 
-/** Converts one adsb.lol (readsb) aircraft; null if it has no position. */
+/** Converts one adsb.fi (readsb) aircraft; null if it has no position. */
 export function fromReadsb(input: unknown): AircraftRow | null {
   if (typeof input !== "object" || input === null) return null;
   const aircraft = input as Record<string, unknown>;
@@ -255,6 +255,21 @@ export function extendHistory(history: FlightHistory, flights: Flight[]): Flight
     ]);
   }
   return next;
+}
+
+const REGION_MAX_AGE_MS = 6 * 60_000;
+
+/** Replaces one region's flights, keeping whichever report of each is newest. */
+export function mergeRegion(known: Flight[], fresh: Flight[], region: number, now: number) {
+  const merged = new Map<string, Flight>();
+  for (const flight of known) {
+    if (flight.region !== region) merged.set(flight.id, flight);
+  }
+  for (const flight of fresh) {
+    const other = merged.get(flight.id);
+    if (!other || other.positionAt < flight.positionAt) merged.set(flight.id, { ...flight, region });
+  }
+  return [...merged.values()].filter((flight) => now - flight.positionAt < REGION_MAX_AGE_MS);
 }
 
 /** Joins the recorded track with newer positions seen in this session. */

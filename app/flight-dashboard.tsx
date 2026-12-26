@@ -53,7 +53,7 @@ export default function FlightDashboard() {
   );
   if (liveFlight && liveFlight !== lastSeen) setLastSeen(liveFlight);
   const selected = liveFlight ?? (lastSeen?.id === selectedId ? lastSeen : null);
-  const loaded = feed.snapshotAt !== null;
+  const loaded = feed.loaded === 1;
   const detailsOpen = selectedId !== null && (selected !== null || loaded);
 
   const { details, loading: detailsLoading } = useFlightDetails(selected);
@@ -163,19 +163,6 @@ export default function FlightDashboard() {
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
   }, [select, cockpitOpen]);
-
-  // The fallback feed is regional, so ask again once the map has moved.
-  const viewKey = view && `${Math.round(view.center.lat / 2)}:${Math.round(view.center.lon / 2)}`;
-  const regional = feed.source === "adsblol" && view !== null && view.zoom >= 5;
-  const fetchedKey = useRef<string | null>(null);
-  useEffect(() => {
-    if (!regional || viewKey === fetchedKey.current) return;
-    const timer = setTimeout(() => {
-      fetchedKey.current = viewKey;
-      refresh();
-    }, 800);
-    return () => clearTimeout(timer);
-  }, [regional, viewKey, refresh]);
 
   const handleViewChange = useCallback((next: ViewState) => {
     viewRef.current = { ...next.center, zoom: next.zoom };
@@ -304,7 +291,6 @@ function Notice({
   feed: ReturnType<typeof useLiveFlights>["feed"];
   onRetry: () => void;
 }) {
-  const [dismissed, setDismissed] = useState(false);
   if (feed.failed && feed.snapshotAt === null) {
     return (
       <div role="alert" className="panel pointer-events-auto mx-auto max-w-sm px-4 py-3 text-sm md:mt-12">
@@ -312,23 +298,6 @@ function Notice({
         <p className="mt-0.5 text-muted">The data source isn’t answering. Trying again automatically.</p>
         <button type="button" onClick={onRetry} className="mt-2 font-bold text-accent hover:underline">
           Try now
-        </button>
-      </div>
-    );
-  }
-  if (feed.source === "adsblol" && !dismissed) {
-    return (
-      <div role="status" className="panel pointer-events-auto flex gap-2 py-2 pl-3 pr-1 text-xs text-muted md:hidden">
-        <p>
-          OpenSky isn’t answering, so coverage is partial: major hubs plus the area you zoom into.
-        </p>
-        <button
-          type="button"
-          onClick={() => setDismissed(true)}
-          aria-label="Dismiss"
-          className="grid size-7 shrink-0 place-items-center hover:text-ink"
-        >
-          <Icon name="close" />
         </button>
       </div>
     );

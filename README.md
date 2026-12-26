@@ -35,12 +35,15 @@ OPENSKY_CLIENT_SECRET=your-client-secret
 | Data | Source |
 | --- | --- |
 | Positions and flown tracks | [OpenSky Network](https://opensky-network.org) |
-| Positions and tracks when OpenSky is unreachable | [adsb.lol](https://adsb.lol) |
+| Positions on the live site | [adsb.fi](https://adsb.fi) |
+| Tracks on the live site | [adsb.lol](https://adsb.lol) |
 | Routes, aircraft types and photos | [adsbdb](https://www.adsbdb.com) |
 | Rain radar | [RainViewer](https://www.rainviewer.com) |
 | Map tiles | [Esri](https://www.esri.com) |
 
-The server shares one cached snapshot between visitors and refreshes it about every 20 seconds, slowing down when the daily OpenSky allowance runs low. Open tabs pause while hidden. The adsb.lol fallback is regional: it covers major hubs plus the area you zoom into.
+OpenSky sends the whole world in one answer. The server shares one snapshot between visitors for about 20 seconds, and for longer when the daily allowance runs low. Open tabs pause while hidden.
+
+OpenSky does not answer Vercel's servers, so the live site uses adsb.fi, which allows one 250 nm circle a second. The browser collects 20 groups of circles, busiest first, and Vercel's cache shares each group between visitors. When nobody has visited for a few minutes, the first full load takes about two minutes. adsb.fi data is for personal, non-commercial use.
 
 Routes come from a community database keyed by callsign, so they can be out of date. A route is hidden when the aircraft is nowhere near it.
 
