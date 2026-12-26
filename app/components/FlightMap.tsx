@@ -254,7 +254,7 @@ export default function FlightMap({
     if (!position) return;
     const { left, bottom } = clearArea(map);
     map.panInside([position[0], nearestCopy(map, position[1])], {
-      paddingTopLeft: [left + 50, 90],
+      paddingTopLeft: [left + 50, 50],
       paddingBottomRight: [80, bottom + 60],
     });
   }, [instance, selectedId]);
@@ -296,7 +296,7 @@ export default function FlightMap({
         flyingRef.current = animate;
         const lon = b[1] + 360 * Math.round((a[1] - b[1]) / 360);
         instance.map.flyToBounds([a, [b[0], lon]], {
-          paddingTopLeft: [clearArea(instance.map).left + 60, 100],
+          paddingTopLeft: [clearArea(instance.map).left + 60, 60],
           paddingBottomRight: [90, 60],
           maxZoom: 9,
           animate,

@@ -2,12 +2,17 @@
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import CockpitHudModal from "./components/CockpitHudModal";
-import FeedStatus from "./components/FeedStatus";
+import BottomTabs from "./components/BottomTabs";
 import FlightCard, { MissingFlight } from "./components/FlightCard";
+import { FlightsInView, TrafficSummary } from "./components/FlightList";
 import FlightMap, { type FlightMapHandle, type ViewState } from "./components/FlightMap";
 import MapTools, { AltitudeLegend } from "./components/MapTools";
-import SearchPanel from "./components/SearchPanel";
+import NavBar from "./components/NavBar";
+import RouteChip from "./components/RouteChip";
+import RouteSearch from "./components/RouteSearch";
 import type { Flight } from "./components/types";
+import ViewPanel from "./components/ViewPanel";
+import type { View } from "./components/views";
 import ZoomControls from "./components/ZoomControls";
 import { useFilters } from "./hooks/useFilters";
 import { useLiveFlights, type MapView } from "./hooks/useLiveFlights";
@@ -23,7 +28,7 @@ const isWide = () => window.matchMedia("(min-width: 48rem)").matches;
 export default function FlightDashboard() {
   const mapRef = useRef<FlightMapHandle>(null);
   const viewRef = useRef<MapView | null>(null);
-  const [view, setView] = useState<ViewState | null>(null);
+  const [viewport, setViewport] = useState<ViewState | null>(null);
   const { feed, refreshing, refresh } = useLiveFlights(viewRef);
   const [settings, updateSettings] = useSettings();
 
@@ -36,14 +41,14 @@ export default function FlightDashboard() {
     filters,
     routeSearch,
     selected,
-    bounds: view?.bounds ?? null,
+    bounds: viewport?.bounds ?? null,
   });
   const airborne = useMemo(() => countAirborne(feed.flights), [feed.flights]);
   const countries = useMemo(() => countByCountry(feed.flights), [feed.flights]);
 
-  const [listOpen, setListOpen] = useState(false);
-  /** The flight was picked from the list, so closing it goes back there. */
-  const [fromList, setFromList] = useState(false);
+  const [view, setView] = useState<View | null>(null);
+  /** The panel a flight was picked from; closing the flight goes back there. */
+  const [returnTo, setReturnTo] = useState<View | null>(null);
   const [following, setFollowing] = useState(false);
   const [cockpitOpen, setCockpitOpen] = useState(false);
   const [showWeather, setShowWeather] = useState(false);
@@ -52,19 +57,19 @@ export default function FlightDashboard() {
   const select = useCallback((id: string | null) => {
     setSelected(id);
     setFollowing(false);
-    setFromList(false);
+    setReturnTo(null);
     if (id === null) setCockpitOpen(false);
-    else setListOpen(false);
+    else setView(null);
   }, [setSelected]);
 
   /** Selecting from a list also moves the map; clicking the map does not. */
   const selectAndShow = useCallback(
     (flight: Flight) => {
       select(flight.id);
-      setFromList(true);
+      setReturnTo(view);
       mapRef.current?.focusFlight(flight);
     },
-    [select],
+    [select, view],
   );
 
   const goTo = useCallback((center: LatLng, zoom: number) => {
@@ -88,29 +93,49 @@ export default function FlightDashboard() {
 
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape" && !cockpitOpen) select(null);
+      if (event.key !== "Escape" || cockpitOpen) return;
+      if (view) setView(null);
+      else select(null);
     }
     document.addEventListener("keydown", onKeyDown);
     return () => document.removeEventListener("keydown", onKeyDown);
-  }, [select, cockpitOpen]);
+  }, [select, cockpitOpen, view]);
 
   const handleViewChange = useCallback((next: ViewState) => {
     viewRef.current = { ...next.center, zoom: next.zoom };
-    setView(next);
+    setViewport(next);
   }, []);
+  const goHome = () => {
+    select(null);
+    setView(null);
+    routeSearch.clear();
+    goTo([30, 15], isWide() ? 3 : 2);
+  };
   const closeCard = () => {
     select(null);
-    setListOpen(fromList);
+    setView(returnTo);
   };
   const stopFollowing = useCallback(() => setFollowing(false), []);
 
   return (
     <div
       data-theme={settings.mapType === "light" ? "day" : "night"}
-      className="relative h-dvh overflow-hidden text-ink"
+      className="flex h-dvh flex-col overflow-hidden bg-surface text-ink"
     >
-      <h1 className="sr-only">Plane Tracker</h1>
-      <main>
+      <NavBar
+        view={view}
+        onViewChange={setView}
+        onHome={goHome}
+        feed={feed}
+        airborne={airborne}
+        refreshing={refreshing}
+        onRefresh={refresh}
+        settings={settings}
+        onSelectFlight={selectAndShow}
+      />
+
+      <main className="relative min-h-0 flex-1">
+        <h1 className="sr-only">Live flight map</h1>
         <FlightMap
           ref={mapRef}
           flights={onMap}
@@ -124,87 +149,9 @@ export default function FlightDashboard() {
           onFollowEnd={stopFollowing}
           onWeatherStatus={setWeatherStatus}
         />
-      </main>
 
-      <div className="pointer-events-none absolute inset-x-3 bottom-6 top-3 z-20 flex flex-col gap-2 md:bottom-4 md:left-4 md:right-auto md:top-4 md:w-96">
-        <SearchPanel
-          feed={feed}
-          flightsInView={inView}
-          flights={matching}
-          filtersActive={activeCount > 0}
-          routeSearch={{
-            ...routeSearch,
-            // A new route takes over the map from whichever flight was open.
-            setFrom: (airport) => {
-              select(null);
-              routeSearch.setFrom(airport);
-            },
-            setTo: (airport) => {
-              select(null);
-              routeSearch.setTo(airport);
-            },
-          }}
-          selectedId={selectedId}
-          settings={settings}
-          open={listOpen}
-          onOpenChange={setListOpen}
-          onSelectFlight={selectAndShow}
-          onClearFilters={clearFilters}
-          onHome={() => {
-            select(null);
-            setListOpen(false);
-            routeSearch.clear();
-            goTo([30, 15], isWide() ? 3 : 2);
-          }}
-        />
-        {(selected || selection.missing) && !listOpen && (
-          <section
-            aria-label="Flight details"
-            className="panel pointer-events-auto mt-auto flex min-h-0 flex-col overflow-hidden max-md:max-h-[65%]"
-          >
-            {selected ? (
-              <FlightCard
-                key={selected.id}
-                flight={selected}
-                signalLost={!selection.isLive}
-                details={selection.details}
-                loading={selection.loading}
-                route={selection.route}
-                track={selection.track}
-                settings={settings}
-                isFollowing={following}
-                onClose={closeCard}
-                onCenter={() => mapRef.current?.focusFlight(selected)}
-                onToggleFollow={() => setFollowing((on) => !on)}
-                onOpenCockpit={() => setCockpitOpen(true)}
-              />
-            ) : (
-              <MissingFlight id={selectedId!} onClose={() => select(null)} />
-            )}
-          </section>
-        )}
-      </div>
-
-      <div className={`pointer-events-none absolute right-3 top-[4.25rem] z-10 flex flex-col items-end gap-2 md:right-4 md:top-4 ${listOpen ? "max-md:hidden" : ""}`}>
-        <FeedStatus feed={feed} count={airborne} refreshing={refreshing} onRefresh={refresh} />
-        {showWeather && weatherStatus && (
-          <p role="status" className="panel rounded-full! px-4 py-2 text-xs text-muted">
-            {weatherStatus}
-          </p>
-        )}
-      </div>
-
-      {settings.colorByAltitude && (
-        <div className="absolute bottom-7 right-20 z-10 max-lg:hidden">
-          <AltitudeLegend settings={settings} />
-        </div>
-      )}
-
-      <div className={`pointer-events-none absolute right-3 top-28 z-30 flex flex-col gap-2 max-md:static md:bottom-7 md:right-4 md:top-auto ${listOpen ? "max-md:hidden" : ""}`}>
-        <div className="max-md:absolute max-md:right-3 max-md:top-[7.25rem] max-md:z-10">
+        <div className="md:absolute md:bottom-7 md:right-4 md:z-10 md:space-y-2">
           <MapTools
-            listOpen={listOpen}
-            onToggleList={() => setListOpen((open) => !open)}
             filters={filters}
             activeFilterCount={activeCount}
             onFiltersChange={changeFilters}
@@ -214,14 +161,88 @@ export default function FlightDashboard() {
             onSettingsChange={updateSettings}
             showWeather={showWeather}
             onToggleWeather={() => setShowWeather((shown) => !shown)}
-            onGoTo={(center, zoom) => {
-              setListOpen(false);
-              goTo(center, zoom);
-            }}
+            onGoTo={goTo}
           />
+          <ZoomControls map={mapRef} />
         </div>
-        <ZoomControls map={mapRef} />
-      </div>
+        {settings.colorByAltitude && (
+          <div className="absolute bottom-7 right-20 z-10 max-lg:hidden">
+            <AltitudeLegend settings={settings} />
+          </div>
+        )}
+        {showWeather && weatherStatus && (
+          <p role="status" className="panel absolute bottom-7 left-3 z-10 rounded-full! px-4 py-2 text-xs text-muted md:bottom-auto md:left-auto md:right-4 md:top-4">
+            {weatherStatus}
+          </p>
+        )}
+
+        <div className="pointer-events-none absolute inset-x-3 bottom-6 top-3 z-20 flex flex-col gap-2 max-md:has-[#view-panel]:inset-0 md:bottom-4 md:left-4 md:right-auto md:top-4 md:w-96">
+          {view && (
+            <ViewPanel
+              view={view}
+              count={view === "flights" ? inView.length : undefined}
+              onClose={() => setView(null)}
+            >
+              {view === "flights" && (
+                <FlightsInView
+                  flights={inView}
+                  loading={feed.snapshotAt === null}
+                  filtersActive={activeCount > 0}
+                  selectedId={selectedId}
+                  settings={settings}
+                  onSelectFlight={selectAndShow}
+                  onClearFilters={clearFilters}
+                />
+              )}
+              {view === "airports" && (
+                <RouteSearch
+                  search={routeSearch}
+                  settings={settings}
+                  selectedId={selectedId}
+                  complete={feed.loaded === 1}
+                  // A new route takes over the map from whichever flight was open.
+                  onAirportChange={() => select(null)}
+                  onSelectFlight={selectAndShow}
+                />
+              )}
+              {view === "traffic" && (
+                <TrafficSummary flights={matching} filtersActive={activeCount > 0} settings={settings} />
+              )}
+            </ViewPanel>
+          )}
+          {!view && routeSearch.active && (
+            <RouteChip search={routeSearch} onOpen={() => setView("airports")} />
+          )}
+          {!view && (selected || selection.missing) && (
+            <section
+              aria-label="Flight details"
+              className="panel pointer-events-auto mt-auto flex min-h-0 flex-col overflow-hidden max-md:max-h-[70%]"
+            >
+              {selected ? (
+                <FlightCard
+                  key={selected.id}
+                  flight={selected}
+                  signalLost={!selection.isLive}
+                  details={selection.details}
+                  loading={selection.loading}
+                  route={selection.route}
+                  track={selection.track}
+                  settings={settings}
+                  isFollowing={following}
+                  onClose={closeCard}
+                  onCenter={() => mapRef.current?.focusFlight(selected)}
+                  onToggleFollow={() => setFollowing((on) => !on)}
+                  onOpenCockpit={() => setCockpitOpen(true)}
+                />
+              ) : (
+                <MissingFlight id={selectedId!} onClose={() => select(null)} />
+              )}
+            </section>
+          )}
+        </div>
+      </main>
+
+      <BottomTabs view={view} onViewChange={setView} />
 
       {cockpitOpen && selected && (
         <CockpitHudModal

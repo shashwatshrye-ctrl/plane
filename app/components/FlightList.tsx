@@ -138,6 +138,7 @@ export function ColumnHeads({
 
 export function FlightsInView({
   flights,
+  loading,
   filtersActive,
   selectedId,
   settings,
@@ -145,6 +146,8 @@ export function FlightsInView({
   onClearFilters,
 }: {
   flights: Flight[];
+  /** No positions have arrived yet. */
+  loading: boolean;
   filtersActive: boolean;
   selectedId: string | null;
   settings: Settings;
@@ -165,9 +168,12 @@ export function FlightsInView({
     [flights, sort, reversed],
   );
 
+  if (loading) {
+    return <p className="px-4 pb-4 text-sm text-muted">Waiting for the first positions…</p>;
+  }
   if (sorted.length === 0) {
     return (
-      <div className="p-4 text-sm text-muted">
+      <div className="px-4 pb-4 text-sm text-muted">
         <p>
           {filtersActive
             ? "No aircraft here match your filters."
@@ -254,7 +260,7 @@ export function TrafficSummary({
   };
 
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-4">
+    <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
       <p className="text-sm text-muted">
         <strong className="text-lg text-ink">{formatCount(stats.airborne)}</strong> aircraft in the air
         {filtersActive ? " match your filters" : ""}: {formatCount(stats.climbing)} climbing and{" "}

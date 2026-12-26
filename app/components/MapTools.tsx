@@ -36,8 +36,6 @@ const MAP_TYPES: [MapType, string][] = [
 type Menu = "filters" | "places" | "display";
 
 interface MapToolsProps {
-  listOpen: boolean;
-  onToggleList: () => void;
   filters: Filters;
   activeFilterCount: number;
   onFiltersChange: (change: Partial<Filters>) => void;
@@ -78,8 +76,7 @@ export default function MapTools(props: MapToolsProps) {
 
   return (
     <div ref={rootRef} className="pointer-events-auto relative max-md:static">
-      <div role="toolbar" aria-label="Map tools" aria-orientation="vertical" className="panel flex flex-col p-1">
-        <ToolButton icon="list" label="Flight list" pressed={props.listOpen} onClick={props.onToggleList} />
+      <div role="toolbar" aria-label="Map tools" aria-orientation="vertical" className="panel flex flex-col p-1 max-md:absolute max-md:right-3 max-md:top-3 max-md:z-10">
         <ToolButton icon="filter" label="Filters" expanded={menu === "filters"} badge={activeFilterCount} onClick={() => toggle("filters")} />
         <ToolButton icon="globe" label="Go to a place" expanded={menu === "places"} onClick={() => toggle("places")} />
         <ToolButton icon="rain" label="Rain radar" pressed={showWeather} onClick={props.onToggleWeather} />
@@ -90,7 +87,7 @@ export default function MapTools(props: MapToolsProps) {
         <div
           role="group"
           aria-label={menu === "filters" ? "Filters" : menu === "places" ? "Go to a place" : "Map and units"}
-          className="panel absolute z-30 max-h-[min(34rem,calc(100dvh-6rem))] overflow-y-auto p-5 max-md:inset-x-3 max-md:bottom-3 md:bottom-0 md:right-full md:mr-3 md:w-84"
+          className="panel absolute z-30 max-h-[min(34rem,calc(100dvh-9rem))] overflow-y-auto p-5 max-md:inset-x-3 max-md:bottom-3 md:bottom-0 md:right-full md:mr-3 md:w-84"
         >
           {menu === "filters" && <FilterMenu {...props} />}
           {menu === "places" && (

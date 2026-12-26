@@ -13,6 +13,8 @@ interface RouteSearchProps {
   selectedId: string | null;
   /** False while parts of the world are still loading. */
   complete: boolean;
+  /** Either airport was changed by hand. */
+  onAirportChange: () => void;
   onSelectFlight: (flight: Flight) => void;
 }
 
@@ -21,24 +23,27 @@ export default function RouteSearch({
   settings,
   selectedId,
   complete,
+  onAirportChange,
   onSelectFlight,
 }: RouteSearchProps) {
   const { from, to, open } = search;
+  const change = (nextFrom: Airport | null, nextTo: Airport | null) => {
+    onAirportChange();
+    search.setFrom(nextFrom);
+    search.setTo(nextTo);
+  };
   useEffect(() => open(), [open]);
 
   return (
     // Tall enough for the airport suggestions to open inside it.
     <div className="flex min-h-104 flex-1 flex-col">
-      <div className="relative space-y-2 p-4">
-        <AirportField label="From" airports={search.airports} value={from} onChange={search.setFrom} />
-        <AirportField label="To" airports={search.airports} value={to} onChange={search.setTo} />
+      <div className="relative space-y-2 px-4 pb-4 pt-1">
+        <AirportField label="From" airports={search.airports} value={from} onChange={(airport) => change(airport, to)} />
+        <AirportField label="To" airports={search.airports} value={to} onChange={(airport) => change(from, airport)} />
         <button
           type="button"
           disabled={!search.active}
-          onClick={() => {
-            search.setFrom(to);
-            search.setTo(from);
-          }}
+          onClick={() => change(to, from)}
           aria-label="Swap from and to"
           title="Swap from and to"
           className="panel absolute right-14 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full! enabled:hover:bg-sunk disabled:hidden"
@@ -51,7 +56,13 @@ export default function RouteSearch({
   );
 }
 
-function Results({ search, settings, selectedId, complete, onSelectFlight }: RouteSearchProps) {
+function Results({
+  search,
+  settings,
+  selectedId,
+  complete,
+  onSelectFlight,
+}: Omit<RouteSearchProps, "onAirportChange">) {
   const { from, to, results } = search;
   const message = search.airportsFailed
     ? "The airport list didn’t load."
