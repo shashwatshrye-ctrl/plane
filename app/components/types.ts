@@ -1,96 +1,132 @@
+export type FeedSource = "opensky" | "adsblol";
+
+/**
+ * Compact wire format for one aircraft, shared by every upstream feed:
+ * [hex, callsign, country, lat, lon, altitudeFt, speedKts, track, verticalFpm,
+ *  squawk, onGround, positionSource, category, ageSeconds, geoAltitudeFt,
+ *  registration, typeCode]
+ */
+export type AircraftRow = [
+  string,
+  string,
+  string | null,
+  number,
+  number,
+  number | null,
+  number | null,
+  number | null,
+  number | null,
+  string | null,
+  0 | 1,
+  string,
+  number,
+  number,
+  number | null,
+  string | null,
+  string | null,
+];
+
+export interface FeedResponse {
+  source: FeedSource;
+  /** Seconds since the server received this snapshot from upstream. */
+  ageSeconds: number;
+  /** True when upstream failed and an older snapshot is being served. */
+  stale: boolean;
+  /** How long the browser should wait before asking again. */
+  nextPollMs: number;
+  aircraft: AircraftRow[];
+}
+
 export interface Flight {
   id: string;
   callsign: string;
-  country: string;
+  hasCallsign: boolean;
+  country: string | null;
   latitude: number;
   longitude: number;
-  baroAltitude: number | null;
   altitudeFt: number | null;
-  geoAltitude: number | null;
-  velocityKts: number | null;
-  velocityKmh: number | null;
+  geoAltitudeFt: number | null;
+  speedKts: number | null;
   verticalRateFpm: number | null;
   heading: number | null;
   squawk: string | null;
   onGround: boolean;
   positionSource: string;
-  category: string;
-  lastContact: number;
+  category: number;
+  registration: string | null;
+  typeCode: string | null;
+  /** Browser timestamp (ms) at which this position was measured. */
+  positionAt: number;
+}
+
+export interface Airport {
+  iata: string | null;
+  icao: string;
+  name: string;
+  city: string;
+  latitude: number;
+  longitude: number;
 }
 
 export interface FlightRoute {
-  origin: string;
-  destination: string;
-  operatorIata?: string;
-  flightNumber?: number | string;
+  origin: Airport;
+  destination: Airport;
+  airline: string | null;
+  flightNumber: string | null;
+}
+
+export interface AircraftInfo {
+  registration: string | null;
+  type: string | null;
+  manufacturer: string | null;
+  owner: string | null;
+  photo: string | null;
+}
+
+export interface TrackPoint {
+  /** Unix time in seconds. */
+  time: number;
+  latitude: number;
+  longitude: number;
+  altitudeFt: number | null;
+}
+
+export interface FlightDetails {
+  route: FlightRoute | null;
+  aircraft: AircraftInfo | null;
+  track: TrackPoint[];
 }
 
 export type MapType = "dark" | "satellite" | "light";
+export type AltitudeUnit = "ft" | "m";
+export type SpeedUnit = "kts" | "km/h" | "mph";
 
-export function parseOpenSkyState(state: any): Flight | null {
-  const [
-    icao24,
-    rawCallsign,
-    originCountry,
-    timePosition,
-    lastContact,
-    longitude,
-    latitude,
-    baroAltitude,
-    onGround,
-    velocity,
-    trueTrack,
-    verticalRate,
-    ,
-    geoAltitude,
-    squawk,
-    ,
-    positionSource,
-    category,
-  ] = state;
-
-  if (longitude == null || latitude == null || isNaN(longitude) || isNaN(latitude)) {
-    return null;
-  }
-
-  const callsign = rawCallsign?.trim() || icao24.toUpperCase();
-  const sources = ["ADS-B", "ASTERIX", "MLAT", "FLARM"];
-  const categories = [
-    "No information",
-    "No ADS-B info",
-    "Light (< 15,500 lbs)",
-    "Small (15,500 - 75,000 lbs)",
-    "Large (75,000 - 300,000 lbs)",
-    "High Vortex Large",
-    "Heavy (> 300,000 lbs)",
-    "High Performance (> 5g & 400 kts)",
-    "Rotorcraft",
-    "Glider / Sailplane",
-    "Lighter-than-air",
-    "Parachutist",
-    "Ultralight / Hang-glider",
-    "Reserved",
-    "UAV / Drone",
-    "Space / Trans-atmospheric",
-  ];
-
-  return {
-    id: icao24,
-    callsign,
-    country: originCountry || "Unknown",
-    latitude,
-    longitude,
-    baroAltitude: baroAltitude != null ? Math.round(baroAltitude) : null,
-    altitudeFt: baroAltitude != null ? Math.round(baroAltitude * 3.28084) : null,
-    geoAltitude: geoAltitude != null ? Math.round(geoAltitude) : null,
-    velocityKts: velocity != null ? Math.round(velocity * 1.94384) : null,
-    velocityKmh: velocity != null ? Math.round(velocity * 3.6) : null,
-    verticalRateFpm: verticalRate != null ? Math.round(verticalRate * 196.85) : null,
-    heading: trueTrack != null ? Math.round(trueTrack) : null,
-    squawk: squawk || null,
-    onGround: Boolean(onGround),
-    positionSource: sources[positionSource] || "ADS-B",
-    category: categories[category] || "Commercial Transport",
-    lastContact: lastContact || timePosition || Math.floor(Date.now() / 1000),
-  };
+export interface Settings {
+  mapType: MapType;
+  altitudeUnit: AltitudeUnit;
+  speedUnit: SpeedUnit;
+  colorByAltitude: boolean;
+  showLabels: boolean;
 }
+
+export interface Filters {
+  minAltitude: number;
+  maxAltitude: number;
+  maxSpeed: number;
+  country: string;
+  showGround: boolean;
+  emergencyOnly: boolean;
+}
+
+/** At these slider ends the filter means "no limit". */
+export const ALTITUDE_LIMIT = 45_000;
+export const SPEED_LIMIT = 650;
+
+export const DEFAULT_FILTERS: Filters = {
+  minAltitude: 0,
+  maxAltitude: ALTITUDE_LIMIT,
+  maxSpeed: SPEED_LIMIT,
+  country: "",
+  showGround: false,
+  emergencyOnly: false,
+};

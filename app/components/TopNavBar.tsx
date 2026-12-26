@@ -1,149 +1,244 @@
 "use client";
 
-import React from "react";
-import { Flight, MapType } from "./types";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
+import type { LiveFeed } from "../hooks/useLiveFlights";
+import { searchFlights } from "../lib/aircraft";
+import { formatAge, formatAltitude, formatCount } from "../lib/format";
+import { Icon, PlaneIcon } from "./Icon";
+import type { Flight, Settings } from "./types";
 
 interface TopNavBarProps {
-  mapType: MapType;
-  setMapType: React.Dispatch<React.SetStateAction<MapType>>;
-  searchQuery: string;
-  setSearchQuery: (val: string) => void;
-  searchFocused: boolean;
-  setSearchFocused: (val: boolean) => void;
-  filteredFlights: Flight[];
+  feed: LiveFeed;
+  airborneCount: number;
+  refreshing: boolean;
+  settings: Settings;
+  onRefresh: () => void;
   onSelectFlight: (flight: Flight) => void;
-  totalLivePlanes: number;
-  utcTime: string;
-  rightPanelOpen: boolean;
-  setRightPanelOpen: (val: boolean) => void;
-  onResetLocation: () => void;
+  onHome: () => void;
 }
 
 export default function TopNavBar({
-  mapType,
-  setMapType,
-  searchQuery,
-  setSearchQuery,
-  searchFocused,
-  setSearchFocused,
-  filteredFlights,
+  feed,
+  airborneCount,
+  refreshing,
+  settings,
+  onRefresh,
   onSelectFlight,
-  totalLivePlanes,
-  utcTime,
-  rightPanelOpen,
-  setRightPanelOpen,
-  onResetLocation,
+  onHome,
 }: TopNavBarProps) {
   return (
-    <header className="z-30 flex h-[62px] w-full shrink-0 items-center justify-between border-b border-neutral-800 bg-[#181b1fe6] px-4 backdrop-blur-md">
-      <div className="flex items-center gap-3">
+    <header className="relative z-30 flex h-14 shrink-0 items-center gap-3 border-b border-line bg-surface px-3 md:gap-6 md:px-4">
+      <button
+        type="button"
+        onClick={onHome}
+        aria-label="Plane Tracker, back to the world view"
+        className="flex items-center gap-2 rounded-md text-base font-semibold tracking-tight"
+      >
+        <PlaneIcon className="size-6 text-accent" heading={45} />
+        <span className="hidden sm:inline">Plane Tracker</span>
+      </button>
+      <Search flights={feed.flights} settings={settings} onSelectFlight={onSelectFlight} />
+      <FeedStatus
+        feed={feed}
+        airborneCount={airborneCount}
+        refreshing={refreshing}
+        onRefresh={onRefresh}
+      />
+    </header>
+  );
+}
+
+function Search({
+  flights,
+  settings,
+  onSelectFlight,
+}: {
+  flights: Flight[];
+  settings: Settings;
+  onSelectFlight: (flight: Flight) => void;
+}) {
+  const [query, setQuery] = useState("");
+  const [open, setOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(0);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const listId = useId();
+  const results = useMemo(() => searchFlights(flights, query), [flights, query]);
+  const active = Math.min(activeIndex, results.length - 1);
+  const showResults = open && query.trim() !== "";
+
+  useEffect(() => {
+    function onKeyDown(event: KeyboardEvent) {
+      const target = event.target as HTMLElement;
+      if (event.key !== "/" || event.ctrlKey || event.metaKey) return;
+      if (target.closest("input, select, textarea, dialog")) return;
+      event.preventDefault();
+      inputRef.current?.focus();
+    }
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  function choose(flight: Flight | undefined) {
+    if (!flight) return;
+    onSelectFlight(flight);
+    setQuery("");
+    setOpen(false);
+    inputRef.current?.blur();
+  }
+
+  function onKeyDown(event: React.KeyboardEvent) {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      const step = event.key === "ArrowDown" ? 1 : -1;
+      if (results.length) setActiveIndex((active + step + results.length) % results.length);
+    } else if (event.key === "Enter") {
+      choose(results[active]);
+    } else if (event.key === "Escape") {
+      event.stopPropagation();
+      if (query) setQuery("");
+      else inputRef.current?.blur();
+    }
+  }
+
+  return (
+    <div className="relative mx-auto min-w-0 max-w-md flex-1">
+      <Icon name="search" className="pointer-events-none absolute left-3 top-2.5 size-4 text-muted" />
+      <input
+        ref={inputRef}
+        type="text"
+        role="combobox"
+        aria-label="Search flights"
+        aria-expanded={showResults}
+        aria-controls={listId}
+        aria-autocomplete="list"
+        aria-activedescendant={showResults && active >= 0 ? `${listId}-${active}` : undefined}
+        autoComplete="off"
+        spellCheck={false}
+        value={query}
+        onChange={(event) => {
+          setQuery(event.target.value);
+          setActiveIndex(0);
+          setOpen(true);
+        }}
+        onFocus={() => setOpen(true)}
+        onBlur={() => setOpen(false)}
+        onKeyDown={onKeyDown}
+        placeholder="Search callsign or country"
+        className="field h-9 w-full pl-9 pr-9 text-base placeholder:text-muted md:text-sm"
+      />
+      <kbd className="pointer-events-none absolute right-2 top-2 hidden rounded border border-line px-1.5 font-mono text-xs text-muted md:block">
+        /
+      </kbd>
+      {showResults && (
         <div
-          onClick={onResetLocation}
-          className="flex cursor-pointer items-center gap-2 transition duration-150 hover:opacity-90 active:scale-[0.98]"
+          id={listId}
+          role="listbox"
+          aria-label="Matching flights"
+          className="panel absolute inset-x-0 top-11 overflow-hidden p-1 max-sm:fixed max-sm:inset-x-3 max-sm:top-15"
         >
-
-          <div className="flex flex-col">
-            <div className="flex items-center">
-              <span className="text-lg font-black tracking-tight text-white">Plane Tracker</span>
+          {results.map((flight, index) => (
+            <div
+              key={flight.id}
+              id={`${listId}-${index}`}
+              role="option"
+              aria-selected={index === active}
+              onMouseEnter={() => setActiveIndex(index)}
+              // Runs before the input's blur would close the list.
+              onMouseDown={(event) => {
+                event.preventDefault();
+                choose(flight);
+              }}
+              className={`flex items-center justify-between gap-3 rounded-lg px-3 py-2 text-sm ${
+                index === active ? "bg-raised" : ""
+              }`}
+            >
+              <span className="min-w-0 truncate">
+                <span className="font-medium">{flight.callsign}</span>
+                <span className="ml-2 text-muted">{flight.country}</span>
+              </span>
+              <span className="shrink-0 tabular-nums text-muted">
+                {flight.onGround
+                  ? "On ground"
+                  : formatAltitude(flight.altitudeFt, settings.altitudeUnit)}
+              </span>
             </div>
-            <span className="text-[9px] font-semibold tracking-widest text-slate-400 uppercase -mt-1">
-              OPENSKY LIVE AIR TRAFFIC
-            </span>
-          </div>
+          ))}
+          {results.length === 0 && (
+            <p className="px-3 py-2 text-sm text-muted">
+              No aircraft in the live feed matches “{query.trim()}”.
+            </p>
+          )}
         </div>
+      )}
+    </div>
+  );
+}
 
-        <div className="hidden md:flex items-center ml-4 pl-4 border-l border-neutral-800">
-          <label className="flex items-center gap-2">
-            <span className="text-[10px] font-bold tracking-wider text-neutral-400">VIEW</span>
-            <span className="relative">
-              <select
-                aria-label="Map view"
-                value={mapType}
-                onChange={(event) => setMapType(event.target.value as MapType)}
-                className="map-layer-select cursor-pointer rounded-md border border-neutral-700/80 bg-neutral-800 px-2.5 py-1 pr-7 text-xs font-semibold capitalize text-yellow-300 transition duration-150 hover:-translate-y-px hover:border-yellow-400/60 focus:border-yellow-400 focus:outline-none focus:ring-2 focus:ring-yellow-400/30 active:translate-y-0"
-              >
-                <option value="dark">Dark</option>
-                <option value="satellite">Satellite</option>
-                <option value="light">Light</option>
-              </select>
-            </span>
-          </label>
-        </div>
-      </div>
+function FeedStatus({
+  feed,
+  airborneCount,
+  refreshing,
+  onRefresh,
+}: {
+  feed: LiveFeed;
+  airborneCount: number;
+  refreshing: boolean;
+  onRefresh: () => void;
+}) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 1_000);
+    return () => clearInterval(timer);
+  }, []);
 
-      <div className="relative mx-4 flex max-w-lg flex-1 items-center">
-        <div className="relative w-full">
-          <div className="pointer-events-none absolute inset-y-0 left-0 flex items-center pl-3">
-            <svg className="h-4 w-4 text-neutral-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2.5} d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
-            </svg>
-          </div>
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            onFocus={() => setSearchFocused(true)}
-            onBlur={() => setTimeout(() => setSearchFocused(false), 200)}
-            placeholder="Search callsign, country, or icao24 hex..."
-            className="w-full rounded-md border border-neutral-700 bg-neutral-800/90 py-1.5 pr-8 pl-9 text-xs font-medium text-slate-100 placeholder-neutral-400 shadow-inner focus:border-yellow-400 focus:bg-neutral-900 focus:outline-none transition"
-          />
-          <div className="pointer-events-none absolute inset-y-0 right-0 flex items-center pr-2.5">
-            <span className="ui-chip font-mono">/</span>
-          </div>
-        </div>
+  const age = feed.snapshotAt === null ? null : (now - feed.snapshotAt) / 1000;
+  const delayed = feed.failed || feed.stale || (age !== null && age > 120);
+  const label =
+    age === null
+      ? feed.failed
+        ? "No connection, retrying"
+        : "Connecting…"
+      : `${delayed ? "Delayed, updated" : "Updated"} ${formatAge(age)}`;
 
-        {searchFocused && (
-          <div className="absolute top-11 left-0 right-0 z-50 rounded-lg border border-neutral-700 bg-neutral-900/95 p-2 shadow-2xl backdrop-blur-xl">
-            <div className="mb-1 px-2 text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
-              Active Live Aircraft
-            </div>
-            <div className="max-h-60 overflow-y-auto divide-y divide-neutral-800">
-              {filteredFlights.slice(0, 8).map((flight) => (
-                <div
-                  key={flight.id}
-                  onMouseDown={() => onSelectFlight(flight)}
-                  className="flex cursor-pointer items-center justify-between rounded px-2.5 py-2 transition duration-150 hover:bg-neutral-800/80 active:scale-[0.99]"
-                >
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-[#f7ce00] text-xs">{flight.callsign}</span>
-                    <span className="ui-chip font-mono">
-                      {flight.id.toUpperCase()}
-                    </span>
-                    <span className="text-xs text-neutral-400">{flight.country}</span>
-                  </div>
-                  <div className="text-[11px] font-medium text-slate-300">
-                    {flight.altitudeFt ? `${flight.altitudeFt.toLocaleString()} ft` : "—"} · {flight.velocityKts ? `${flight.velocityKts} kts` : "—"}
-                  </div>
-                </div>
-              ))}
-            </div>
+  return (
+    <div className="flex shrink-0 items-center gap-3 text-right">
+      <div className="text-xs leading-tight">
+        {age !== null && (
+          <div className="text-sm font-medium tabular-nums">
+            {formatCount(airborneCount)}
+            <span className="hidden sm:inline"> airborne</span>
           </div>
         )}
-      </div>
-
-      <div className="flex items-center gap-2 md:gap-3">
-        <div className="flex items-center gap-1.5 rounded-full bg-transparent px-2.5 py-1 text-xs font-bold text-white">
-          <span>{totalLivePlanes > 0 ? `${totalLivePlanes.toLocaleString()} LIVE PLANES` : "CONNECTING OPENSKY…"}</span>
-        </div>
-
-        <div className="hidden lg:flex items-center gap-1.5 rounded bg-neutral-800/60 px-2 py-1 text-xs font-mono text-slate-300 border border-neutral-800">
-          <span>{utcTime}</span>
-        </div>
-
-        <button
-          onClick={() => setRightPanelOpen(!rightPanelOpen)}
-          title="Toggle Flight Dossier"
-          className={`rounded-md p-1.5 transition duration-150 active:scale-90 border ${
-            rightPanelOpen
-              ? "bg-yellow-400 text-neutral-950 border-yellow-400"
-              : "bg-neutral-800 text-slate-200 border-neutral-700 hover:bg-neutral-700"
+        <div
+          className={`flex items-center justify-end gap-1.5 tabular-nums ${
+            delayed ? "text-accent" : "text-muted"
           }`}
         >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 6h16M4 12h16M4 18h7" />
-          </svg>
-        </button>
+          <span
+            className={`size-1.5 rounded-full ${
+              delayed ? "bg-accent" : age === null ? "bg-muted" : "bg-good"
+            }`}
+          />
+          <span className={age === null ? "" : "hidden sm:inline"}>{label}</span>
+          {age !== null && <span className="sm:hidden">{delayed ? "Delayed" : "Live"}</span>}
+        </div>
       </div>
-    </header>
+      <div className="hidden border-l border-line pl-3 text-xs leading-tight text-muted lg:block">
+        <time className="block font-mono text-sm text-ink">
+          {new Date(now).toISOString().slice(11, 19)}
+        </time>
+        UTC
+      </div>
+      <button
+        type="button"
+        onClick={onRefresh}
+        disabled={refreshing}
+        aria-label="Refresh flights"
+        title="Refresh flights"
+        className="field hidden size-9 place-items-center hover:bg-line disabled:opacity-60 sm:grid"
+      >
+        <Icon name="refresh" className={`size-4 ${refreshing ? "animate-spin" : ""}`} />
+      </button>
+    </div>
   );
 }

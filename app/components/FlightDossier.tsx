@@ -1,283 +1,304 @@
 "use client";
 
-import React from "react";
-import { Flight, FlightRoute } from "./types";
+import Image from "next/image";
+import { useState } from "react";
+import { categoryName, emergencyLabel } from "../lib/aircraft";
+import {
+  formatAltitude,
+  formatDistance,
+  formatDuration,
+  formatSpeed,
+  formatVerticalRate,
+} from "../lib/format";
+import { compassPoint, routeProgress } from "../lib/geo";
+import AltitudeProfile from "./AltitudeProfile";
+import { Icon, PlaneIcon, type IconName } from "./Icon";
+import type { Airport, Flight, FlightDetails, FlightRoute, Settings, TrackPoint } from "./types";
 
 interface FlightDossierProps {
-  selectedFlight: Flight | null;
-  flightRoute: FlightRoute | null;
-  flightTrackCount: number;
-  onClose: () => void;
-  onCenterFlight: () => void;
+  flight: Flight;
+  /** The aircraft is no longer in the feed; these are its last known values. */
+  signalLost: boolean;
+  details: FlightDetails | null;
+  loading: boolean;
+  /** Null while loading, or when the listed route does not fit the position. */
+  route: FlightRoute | null;
+  track: TrackPoint[];
+  settings: Settings;
   isFollowing: boolean;
+  onClose: () => void;
+  onCenter: () => void;
   onToggleFollow: () => void;
-  onOpenHud: () => void;
+  onOpenCockpit: () => void;
 }
 
 export default function FlightDossier({
-  selectedFlight,
-  flightRoute,
-  flightTrackCount,
-  onClose,
-  onCenterFlight,
+  flight,
+  signalLost,
+  details,
+  loading,
+  route,
+  track,
+  settings,
   isFollowing,
+  onClose,
+  onCenter,
   onToggleFollow,
-  onOpenHud,
+  onOpenCockpit,
 }: FlightDossierProps) {
-  if (!selectedFlight) {
-    return (
-      <aside className="absolute right-0 top-0 bottom-0 z-20 flex w-96 flex-col border-l border-neutral-800 bg-[#181b1ff8] shadow-2xl backdrop-blur-xl overflow-y-auto">
-        <div className="p-4 flex flex-col gap-4 text-center">
-          <div className="rounded-xl border border-neutral-800 bg-neutral-900/60 p-6">
-            <div className="mb-2 flex justify-center text-neutral-400">
-              <svg aria-hidden="true" className="h-8 w-8" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2 14 9l7 4v2l-7-2-1 6 3 2v1l-4-1-4 1v-1l3-2-1-6-7 2v-2l7-4 2-7Z" />
-              </svg>
-            </div>
-            <h3 className="text-sm font-bold text-white mb-1">Select an aircraft</h3>
-            <p className="text-xs text-neutral-400">
-              Click any yellow airplane marker on the map to inspect its real OpenSky telemetry, route, and historical flight track.
-            </p>
-          </div>
+  const { altitudeUnit, speedUnit } = settings;
+  const aircraft = details?.aircraft ?? null;
+  const emergency = emergencyLabel(flight.squawk);
+  const model = [aircraft?.manufacturer, aircraft?.type].filter(Boolean).join(" ");
+  const subtitle = [route?.airline ?? aircraft?.owner, model || flight.typeCode || categoryName(flight.category)]
+    .filter(Boolean)
+    .join(" · ");
+  const registration = aircraft?.registration ?? flight.registration;
+
+  const facts: [string, string | null][] = [
+    ["Aircraft", model || flight.typeCode],
+    ["Registration", registration],
+    ["Owner", aircraft?.owner ?? null],
+    ["Registered in", flight.country],
+    ["Category", categoryName(flight.category)],
+    ["GPS altitude", flight.geoAltitudeFt === null ? null : formatAltitude(flight.geoAltitudeFt, altitudeUnit)],
+    ["Squawk", flight.squawk],
+    ["ICAO address", flight.id.toUpperCase()],
+    ["Position", `${flight.latitude.toFixed(4)}, ${flight.longitude.toFixed(4)}`],
+    ["Tracked by", flight.positionSource],
+  ];
+
+  return (
+    <>
+      <header className="flex items-start justify-between gap-3 px-4 pb-3 pt-3.5">
+        <div className="min-w-0">
+          <h2 className="flex items-baseline gap-2 text-xl font-semibold tracking-tight">
+            {flight.callsign}
+            {route?.flightNumber && route.flightNumber !== flight.callsign && (
+              <span className="text-sm font-normal text-muted">{route.flightNumber}</span>
+            )}
+          </h2>
+          <p className="truncate text-sm text-muted">{subtitle || (loading ? "Looking up aircraft…" : "Aircraft details unknown")}</p>
         </div>
-      </aside>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close flight details"
+          className="-mr-2 grid size-9 shrink-0 place-items-center rounded-md text-muted hover:bg-raised hover:text-ink"
+        >
+          <Icon name="close" />
+        </button>
+      </header>
+
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
+        {emergency && (
+          <p role="alert" className="mx-4 mb-3 flex items-center gap-2 rounded-lg border border-danger/50 bg-danger/10 px-3 py-2 text-sm font-medium text-danger">
+            <Icon name="alert" /> Squawking {flight.squawk}: {emergency.toLowerCase()}
+          </p>
+        )}
+        {signalLost && (
+          <p role="status" className="mx-4 mb-3 rounded-lg bg-raised px-3 py-2 text-sm text-muted">
+            No longer in the live feed. It may have landed or left coverage. Showing its last known data.
+          </p>
+        )}
+
+        {aircraft?.photo && <Photo key={aircraft.photo} url={aircraft.photo} alt={`${model || "Aircraft"} ${registration ?? ""}`.trim()} />}
+
+        <RoutePanel flight={flight} route={route} loading={loading} settings={settings} signalLost={signalLost} />
+
+        <div className="grid grid-cols-4 border-y border-line">
+          <Action icon="center" onClick={onCenter}>Centre</Action>
+          <Action icon="target" onClick={onToggleFollow} pressed={isFollowing}>
+            {isFollowing ? "Following" : "Follow"}
+          </Action>
+          <Action icon="gauge" onClick={onOpenCockpit}>Cockpit</Action>
+          <ShareAction flight={flight} />
+        </div>
+
+        <dl className="grid grid-cols-2 gap-x-4 gap-y-4 p-4">
+          <Reading label="Altitude" value={flight.onGround ? "On ground" : formatAltitude(flight.altitudeFt, altitudeUnit)} />
+          <Reading label="Ground speed" value={formatSpeed(flight.speedKts, speedUnit)} />
+          <Reading label="Vertical speed" value={flight.onGround ? "—" : formatVerticalRate(flight.verticalRateFpm, altitudeUnit)} />
+          <Reading label="Track" value={flight.heading === null ? "—" : `${flight.heading}° ${compassPoint(flight.heading)}`} />
+        </dl>
+
+        <div className="px-4 pb-4 empty:hidden">
+          <AltitudeProfile track={track} unit={altitudeUnit} />
+        </div>
+
+        <dl className="border-t border-line px-4 py-2 text-sm">
+          {facts.map(([label, value]) =>
+            value ? (
+              <div key={label} className="flex justify-between gap-6 py-1.5">
+                <dt className="shrink-0 text-muted">{label}</dt>
+                <dd className="text-right tabular-nums">{value}</dd>
+              </div>
+            ) : null,
+          )}
+        </dl>
+      </div>
+    </>
+  );
+}
+
+function RoutePanel({
+  flight,
+  route,
+  loading,
+  settings,
+  signalLost,
+}: Pick<FlightDossierProps, "flight" | "route" | "loading" | "settings" | "signalLost">) {
+  if (!route) {
+    return (
+      <p className="px-4 pb-4 text-sm text-muted">
+        {loading ? "Looking up the route…" : "No reliable route is known for this callsign."}
+      </p>
     );
+  }
+  const { origin, destination } = route;
+  const progress = routeProgress(
+    [origin.latitude, origin.longitude],
+    [destination.latitude, destination.longitude],
+    [flight.latitude, flight.longitude],
+  );
+  const percent = Math.round((progress?.fraction ?? 0) * 100);
+  const moving = !flight.onGround && !signalLost && (flight.speedKts ?? 0) > 100;
+  const minutes = progress && moving ? (progress.remainingKm / (flight.speedKts! * 1.852)) * 60 : null;
+
+  return (
+    <div className="px-4 pb-4">
+      <div className="flex justify-between gap-4">
+        <Endpoint airport={origin} />
+        <Endpoint airport={destination} end />
+      </div>
+      {progress && (
+        <>
+          <div
+            role="img"
+            aria-label={`About ${percent}% of the way`}
+            className="relative my-4 h-1 rounded-full bg-line"
+          >
+            <div className="h-full rounded-full bg-select" style={{ width: `${percent}%` }} />
+            <span
+              className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 bg-surface px-1 text-select"
+              style={{ left: `${Math.min(95, Math.max(5, percent))}%` }}
+            >
+              <PlaneIcon heading={90} />
+            </span>
+          </div>
+          <div className="flex justify-between text-xs tabular-nums text-muted">
+            <span>{formatDistance(progress.flownKm, settings.speedUnit)} from origin</span>
+            <span>
+              {formatDistance(progress.remainingKm, settings.speedUnit)} to go
+              {minutes !== null && (minutes < 1 ? ", arriving" : `, about ${formatDuration(minutes)}`)}
+            </span>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function Endpoint({ airport, end = false }: { airport: Airport; end?: boolean }) {
+  return (
+    <div className={`min-w-0 ${end ? "text-right" : ""}`}>
+      <div className="text-2xl font-semibold tracking-tight" title={airport.name}>
+        {airport.iata ?? airport.icao}
+      </div>
+      <div className="truncate text-sm text-muted">{airport.city}</div>
+    </div>
+  );
+}
+
+function Reading({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="text-lg font-medium">{value}</dd>
+    </div>
+  );
+}
+
+function Action({
+  icon,
+  pressed,
+  onClick,
+  children,
+}: {
+  icon: IconName;
+  pressed?: boolean;
+  onClick: () => void;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={pressed}
+      className="flex min-h-14 flex-col items-center justify-center gap-1 text-xs font-medium -outline-offset-2 hover:bg-raised aria-pressed:bg-raised aria-pressed:text-select"
+    >
+      <Icon name={icon} className="size-4.5" />
+      {children}
+    </button>
+  );
+}
+
+function ShareAction({ flight }: { flight: Flight }) {
+  const [result, setResult] = useState<string | null>(null);
+
+  async function share() {
+    const url = new URL(window.location.href);
+    url.search = new URLSearchParams({ flight: flight.id }).toString();
+    try {
+      await navigator.clipboard.writeText(url.href);
+      setResult("Copied");
+    } catch {
+      setResult("Can’t copy");
+    }
+    setTimeout(() => setResult(null), 2_000);
   }
 
   return (
-    <aside className="absolute right-0 top-0 bottom-0 z-20 flex w-96 flex-col border-l border-neutral-800 bg-[#181b1ff8] shadow-2xl backdrop-blur-xl overflow-y-auto">
-      <div className="flex flex-col">
-        <div className="relative h-36 w-full bg-gradient-to-br from-neutral-800 via-neutral-900 to-[#181b1f] p-4 flex flex-col justify-between border-b border-neutral-800">
-          <div className="flex items-center justify-between text-xs">
-            <span className="ui-chip ui-chip-accent">
-              {selectedFlight.category}
-            </span>
-            <button
-              onClick={onClose}
-              className="flex h-6 w-6 items-center justify-center rounded-full bg-black/60 text-white hover:bg-neutral-800 transition"
-              aria-label="Close flight dossier"
-            >
-              <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" d="m6 6 12 12M18 6 6 18" />
-              </svg>
-            </button>
-          </div>
-
-          <div>
-            <div className="text-[11px] font-semibold tracking-wider text-slate-300 uppercase">
-              {selectedFlight.country}
-            </div>
-            <div className="text-2xl font-black tracking-tight text-white flex items-center gap-2">
-              <span>{selectedFlight.callsign}</span>
-              <span className="ui-chip ui-chip-accent font-mono">
-                HEX {selectedFlight.id.toUpperCase()}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div className="border-b border-neutral-800 bg-neutral-900/60 p-4">
-          {flightRoute ? (
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col">
-                <span className="text-2xl font-black text-white">{flightRoute.origin}</span>
-                <span className="text-xs font-semibold text-slate-200">Origin ICAO</span>
-              </div>
-              <div className="flex flex-1 flex-col items-center px-4">
-                <span className="flex items-center text-yellow-400">
-                  <svg aria-hidden="true" className="h-5 w-5" viewBox="0 0 24 24" fill="currentColor">
-                    <path d="M12 2 14 9l7 4v2l-7-2-1 6 3 2v1l-4-1-4 1v-1l3-2-1-6-7 2v-2l7-4 2-7Z" />
-                  </svg>
-                  <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M5 12h14m-6-6 6 6-6 6" />
-                  </svg>
-                </span>
-                <span className="text-[10px] font-mono text-neutral-400">
-                  {flightRoute.operatorIata ? `FLIGHT ${flightRoute.operatorIata}${flightRoute.flightNumber || ""}` : "ACTIVE ROUTE"}
-                </span>
-              </div>
-              <div className="flex flex-col text-right">
-                <span className="text-2xl font-black text-white">{flightRoute.destination}</span>
-                <span className="text-xs font-semibold text-slate-200">Destination ICAO</span>
-              </div>
-            </div>
-          ) : (
-            <div className="flex items-center justify-between">
-              <div className="flex flex-col">
-                <span className="text-sm font-bold text-slate-200">EN-ROUTE FLIGHT</span>
-                <span className="text-[11px] text-neutral-400">{selectedFlight.country} Airspace</span>
-              </div>
-              <div className="text-right">
-                <span className="ui-chip ui-chip-live uppercase">
-                  {selectedFlight.positionSource}
-                </span>
-              </div>
-            </div>
-          )}
-        </div>
-
-        <div className="grid grid-cols-4 border-b border-neutral-800 bg-neutral-900/30 text-center">
-          <button
-            onClick={onCenterFlight}
-            className="flex flex-col items-center py-2.5 text-[10px] font-bold text-slate-300 hover:text-yellow-400 hover:bg-neutral-800/40 transition border-r border-neutral-800"
-          >
-            <svg aria-hidden="true" className="mb-1 h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z" />
-              <circle cx="12" cy="10" r="2.5" />
-            </svg>
-            <span>CENTER</span>
-          </button>
-          <button
-            onClick={onToggleFollow}
-            className={`flex flex-col items-center py-2.5 text-[10px] font-bold transition border-r border-neutral-800 ${
-              isFollowing ? "text-yellow-400 bg-neutral-800/80" : "text-slate-300 hover:text-yellow-400 hover:bg-neutral-800/40"
-            }`}
-          >
-            <svg aria-hidden="true" className="mb-1 h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <circle cx="12" cy="12" r="9" />
-              <circle cx="12" cy="12" r="5" />
-              <circle cx="12" cy="12" r="1" />
-            </svg>
-            <span>{isFollowing ? "FOLLOWING" : "FOLLOW"}</span>
-          </button>
-          <button
-            onClick={onOpenHud}
-            className="flex flex-col items-center py-2.5 text-[10px] font-bold text-slate-300 hover:text-yellow-400 hover:bg-neutral-800/40 transition border-r border-neutral-800"
-          >
-            <svg aria-hidden="true" className="mb-1 h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 2 14 9l7 4v2l-7-2-1 6 3 2v1l-4-1-4 1v-1l3-2-1-6-7 2v-2l7-4 2-7Z" />
-            </svg>
-            <span>3D HUD</span>
-          </button>
-          <button
-            onClick={() => alert(`OpenSky ID: ${selectedFlight.id}\nCallsign: ${selectedFlight.callsign}\nLat: ${selectedFlight.latitude}\nLng: ${selectedFlight.longitude}`)}
-            className="flex flex-col items-center py-2.5 text-[10px] font-bold text-slate-300 hover:text-yellow-400 hover:bg-neutral-800/40 transition"
-          >
-            <svg aria-hidden="true" className="mb-1 h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-              <path strokeLinecap="round" strokeLinejoin="round" d="M8 5H6a2 2 0 0 0-2 2v13h16V7a2 2 0 0 0-2-2h-2M8 3h8v4H8zM8 12h8m-8 4h8" />
-            </svg>
-            <span>INFO</span>
-          </button>
-        </div>
-
-        <div className="p-4 flex flex-col gap-3">
-          <div className="text-[10px] font-bold tracking-wider text-neutral-400 uppercase">
-            Real-Time Flight Telemetry (OpenSky API)
-          </div>
-
-          <div className="grid grid-cols-2 gap-2 text-xs">
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/70 p-2.5">
-              <span className="text-[10px] text-neutral-400 block mb-0.5">BARO ALTITUDE</span>
-              <div className="flex items-baseline justify-between">
-                <span className="text-base font-black text-white">
-                  {selectedFlight.altitudeFt != null ? selectedFlight.altitudeFt.toLocaleString() : "—"}
-                </span>
-                <span className="text-neutral-400 text-[10px]">ft</span>
-              </div>
-              <span className="text-[10px] text-neutral-400 font-mono">
-                {selectedFlight.baroAltitude != null ? `${selectedFlight.baroAltitude} m` : "—"}
-              </span>
-            </div>
-
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/70 p-2.5">
-              <span className="text-[10px] text-neutral-400 block mb-0.5">GROUND SPEED</span>
-              <div className="flex items-baseline justify-between">
-                <span className="text-base font-black text-white">
-                  {selectedFlight.velocityKts != null ? selectedFlight.velocityKts : "—"}
-                </span>
-                <span className="text-neutral-400 text-[10px]">kts</span>
-              </div>
-              <span className="text-[10px] text-neutral-400 font-mono">
-                {selectedFlight.velocityKmh != null ? `${selectedFlight.velocityKmh} km/h` : "—"}
-              </span>
-            </div>
-
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/70 p-2.5">
-              <span className="text-[10px] text-neutral-400 block mb-0.5">TRUE TRACK / HEADING</span>
-              <div className="flex items-baseline justify-between">
-                <span className="text-base font-black text-white">
-                  {selectedFlight.heading != null ? `${selectedFlight.heading}°` : "—"}
-                </span>
-                <span className="text-yellow-400 font-bold">
-                  {selectedFlight.heading != null
-                    ? selectedFlight.heading < 45 || selectedFlight.heading > 315
-                      ? "N"
-                      : selectedFlight.heading < 135
-                      ? "E"
-                      : selectedFlight.heading < 225
-                      ? "S"
-                      : "W"
-                    : "—"}
-                </span>
-              </div>
-              <span className="text-[10px] text-neutral-400">Magnetic Course</span>
-            </div>
-
-            <div className="rounded-lg border border-neutral-800 bg-neutral-900/70 p-2.5">
-              <span className="text-[10px] text-neutral-400 block mb-0.5">SQUAWK CODE</span>
-              <div className="flex items-baseline justify-between">
-                <span className={`text-base font-black font-mono ${
-                  selectedFlight.squawk === "7700" ? "text-red-500 animate-pulse" : "text-amber-400"
-                }`}>
-                  {selectedFlight.squawk || "—"}
-                </span>
-                <span className="text-[10px] text-neutral-400">Mode-3/A</span>
-              </div>
-              <span className="text-[10px] text-neutral-400">
-                {selectedFlight.squawk === "7700"
-                  ? "EMERGENCY"
-                  : selectedFlight.squawk === "7600"
-                  ? "RADIO FAIL"
-                  : "Transponder"}
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded-lg border border-neutral-800 bg-neutral-900/70 p-3 text-xs flex flex-col gap-2">
-            <div className="flex justify-between border-b border-neutral-800/80 pb-1.5">
-              <span className="text-neutral-400">ICAO 24-bit Address</span>
-              <span className="font-mono font-bold text-yellow-400">{selectedFlight.id.toUpperCase()}</span>
-            </div>
-            <div className="flex justify-between border-b border-neutral-800/80 pb-1.5">
-              <span className="text-neutral-400">Operator Country</span>
-              <span className="font-semibold text-slate-200">{selectedFlight.country}</span>
-            </div>
-            <div className="flex justify-between border-b border-neutral-800/80 pb-1.5">
-              <span className="text-neutral-400">Vertical Rate</span>
-              <span className="font-mono text-slate-200">
-                {selectedFlight.verticalRateFpm != null
-                  ? selectedFlight.verticalRateFpm >= 0
-                    ? `↑ +${selectedFlight.verticalRateFpm} fpm`
-                    : `↓ ${selectedFlight.verticalRateFpm} fpm`
-                  : "Level / 0 fpm"}
-              </span>
-            </div>
-            <div className="flex justify-between border-b border-neutral-800/80 pb-1.5">
-              <span className="text-neutral-400">Tracking Source</span>
-              <span className="text-emerald-400 font-semibold">{selectedFlight.positionSource}</span>
-            </div>
-            <div className="flex justify-between border-b border-neutral-800/80 pb-1.5">
-              <span className="text-neutral-400">Surface Status</span>
-              <span className="text-slate-300 font-semibold">
-                {selectedFlight.onGround ? "On Ground" : "Airborne"}
-              </span>
-            </div>
-            <div className="flex justify-between">
-              <span className="text-neutral-400">GPS Coordinates</span>
-              <span className="font-mono text-[11px] text-slate-300">
-                {selectedFlight.latitude.toFixed(4)}°, {selectedFlight.longitude.toFixed(4)}°
-              </span>
-            </div>
-          </div>
-
-          <div className="rounded bg-neutral-900/40 border border-neutral-800/60 p-2 text-[11px] text-neutral-400 flex items-center justify-between">
-            <span>Recorded GPS Track:</span>
-            <span className="font-bold text-yellow-400 font-mono">
-              {flightTrackCount} waypoints on map
-            </span>
-          </div>
-        </div>
-      </div>
-    </aside>
+    <Action icon="link" onClick={share}>
+      {result ?? "Copy link"}
+    </Action>
   );
 }
+
+function Photo({ url, alt }: { url: string; alt: string }) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return null;
+  return (
+    <figure className="relative mb-4 aspect-[5/3] bg-raised">
+      <Image
+        src={url}
+        alt={alt}
+        fill
+        unoptimized
+        referrerPolicy="no-referrer"
+        className="object-cover"
+        onError={() => setFailed(true)}
+      />
+      <figcaption className="absolute bottom-0 right-0 bg-surface/80 px-1.5 py-0.5 text-[10px] text-ink">
+        Photo: {new URL(url).hostname.replace(/^(www|image)\./, "")}
+      </figcaption>
+    </figure>
+  );
+}
+
+/** Shown for a shared link whose aircraft is not flying right now. */
+export function MissingFlight({ id, onClose }: { id: string; onClose: () => void }) {
+  return (
+    <div className="p-4 text-sm">
+      <h2 className="text-base font-semibold">This aircraft isn’t in the live feed</h2>
+      <p className="mt-1 text-muted">
+        {id.toUpperCase()} is not being tracked right now. It may have landed or be out of coverage. If
+        it shows up again, its details will appear here.
+      </p>
+      <button type="button" onClick={onClose} className="mt-3 font-medium text-accent hover:underline">
+        Back to the map
+      </button>
+    </div>
+  );
+}
+

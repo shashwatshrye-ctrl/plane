@@ -1,5 +1,6 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
+import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -13,8 +14,14 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Live Flight Tracker",
-  description: "Track live aircraft and view real-time flight information.",
+  title: "Plane Tracker: live flights on a map",
+  description:
+    "See aircraft moving live around the world, with routes, altitude, speed and rain radar.",
+};
+
+export const viewport: Viewport = {
+  themeColor: "#14171b",
+  viewportFit: "cover",
 };
 
 export default function RootLayout({
@@ -23,18 +30,8 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full w-full dark`}>
-      <head>
-        <link
-          rel="stylesheet"
-          href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
-          integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY="
-          crossOrigin=""
-        />
-      </head>
-      <body className="h-full w-full overflow-hidden bg-[#181b1f] font-sans text-slate-100 antialiased select-none">
-        {children}
-      </body>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable}`}>
+      <body className="font-sans antialiased">{children}</body>
     </html>
   );
 }

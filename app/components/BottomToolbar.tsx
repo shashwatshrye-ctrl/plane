@@ -1,187 +1,444 @@
 "use client";
 
-import React, { useState } from "react";
-import { MapType } from "./types";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { ALTITUDE_STEPS } from "../lib/altitudeScale";
+import { convertAltitude, formatAltitude, formatCount, formatSpeed } from "../lib/format";
+import type { LatLng } from "../lib/geo";
+import { Icon, type IconName } from "./Icon";
+import {
+  ALTITUDE_LIMIT,
+  DEFAULT_FILTERS,
+  SPEED_LIMIT,
+  type Filters,
+  type MapType,
+  type Settings,
+} from "./types";
+
+const PLACES: { name: string; center: LatLng; zoom: number }[] = [
+  { name: "World", center: [25, 15], zoom: 2 },
+  { name: "Europe", center: [50, 11], zoom: 5 },
+  { name: "North America", center: [40, -96], zoom: 4 },
+  { name: "South America", center: [-17, -60], zoom: 4 },
+  { name: "Middle East", center: [27, 48], zoom: 5 },
+  { name: "Africa", center: [3, 20], zoom: 4 },
+  { name: "South Asia", center: [21, 79], zoom: 5 },
+  { name: "East Asia", center: [33, 120], zoom: 4 },
+  { name: "Southeast Asia", center: [6, 110], zoom: 5 },
+  { name: "Australia and NZ", center: [-30, 148], zoom: 4 },
+];
+
+const MAP_TYPES: [MapType, string][] = [
+  ["dark", "Dark"],
+  ["satellite", "Satellite"],
+  ["light", "Light"],
+];
+
+type Menu = "filters" | "places" | "display";
 
 interface BottomToolbarProps {
-  mapType: MapType;
-  setMapType: React.Dispatch<React.SetStateAction<MapType>>;
-  showWeatherOverlay: boolean;
-  setShowWeatherOverlay: React.Dispatch<React.SetStateAction<boolean>>;
-  altitudeRange: number;
-  setAltitudeRange: (val: number) => void;
-  speedRange: number;
-  setSpeedRange: (val: number) => void;
-  onRefresh: () => void;
-  isFetchingLive: boolean;
+  listOpen: boolean;
+  onToggleList: () => void;
+  filters: Filters;
+  activeFilterCount: number;
+  onFiltersChange: (change: Partial<Filters>) => void;
+  countries: [string, number][];
+  matchCount: number;
+  settings: Settings;
+  onSettingsChange: (change: Partial<Settings>) => void;
+  showWeather: boolean;
+  weatherStatus: string | null;
+  onToggleWeather: () => void;
+  onGoTo: (center: LatLng, zoom: number) => void;
 }
 
-export default function BottomToolbar({
-  mapType,
-  setMapType,
-  showWeatherOverlay,
-  setShowWeatherOverlay,
-  altitudeRange,
-  setAltitudeRange,
-  speedRange,
-  setSpeedRange,
-  onRefresh,
-  isFetchingLive,
-}: BottomToolbarProps) {
-  const [showSettingsModal, setShowSettingsModal] = useState(false);
-  const [showFilterModal, setShowFilterModal] = useState(false);
+export default function BottomToolbar(props: BottomToolbarProps) {
+  const [menu, setMenu] = useState<Menu | null>(null);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const { settings, activeFilterCount, showWeather } = props;
+
+  useEffect(() => {
+    if (!menu) return;
+    function onPointerDown(event: PointerEvent) {
+      if (!rootRef.current?.contains(event.target as Node)) setMenu(null);
+    }
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      event.stopPropagation();
+      setMenu(null);
+    }
+    // Capture, so closing a menu does not also close the flight behind it.
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("keydown", onKeyDown, true);
+    };
+  }, [menu]);
+
+  const toggle = (name: Menu) => setMenu((current) => (current === name ? null : name));
 
   return (
-    <>
-      <div className="absolute bottom-6 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 rounded-full border border-neutral-800 bg-[#181b1fec] p-1.5 shadow-2xl backdrop-blur-lg">
-        <button
-          onClick={() => setShowSettingsModal(!showSettingsModal)}
-          className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-neutral-800 hover:text-[#f7ce00] transition duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-95"
+    <div
+      ref={rootRef}
+      className="pointer-events-auto relative flex w-full flex-col items-center gap-2 md:w-auto"
+    >
+      {menu && (
+        <div
+          role="group"
+          aria-label={menu === "filters" ? "Filters" : menu === "places" ? "Go to" : "Display"}
+          className="panel absolute bottom-full z-10 mb-2 max-h-[min(30rem,calc(100dvh-10rem))] w-[min(22rem,calc(100vw-1.5rem))] animate-rise overflow-y-auto p-4"
         >
-          <svg className="h-4 w-4 text-neutral-400" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
-          </svg>
-          <span>Settings</span>
-        </button>
+          {menu === "filters" && <FilterMenu {...props} />}
+          {menu === "places" && (
+            <PlacesMenu
+              onGoTo={(center, zoom) => {
+                props.onGoTo(center, zoom);
+                setMenu(null);
+              }}
+            />
+          )}
+          {menu === "display" && <DisplayMenu {...props} />}
+        </div>
+      )}
 
-        <button
-          onClick={() => setShowWeatherOverlay(!showWeatherOverlay)}
-          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-            showWeatherOverlay ? "bg-amber-500/20 text-[#f7ce00]" : "text-slate-200 hover:bg-neutral-800"
-          } transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-95`}
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 15a4 4 0 004 4h9a5 5 0 10-.1-9.999 5.002 5.002 0 00-9.78 2.096A4.001 4.001 0 003 15z" />
-          </svg>
-          <span>Radar Layer</span>
-        </button>
-
-        <button
-          onClick={() => setShowFilterModal(!showFilterModal)}
-          className={`flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold transition ${
-            showFilterModal ? "bg-yellow-400 text-neutral-950 font-bold" : "text-slate-200 hover:bg-neutral-800"
-          } transition-transform duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-95`}
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 4a1 1 0 011-1h16a1 1 0 011 1v2.586a1 1 0 01-.293.707l-6.414 6.414a1 1 0 00-.293.707V17l-4 4v-6.586a1 1 0 00-.293-.707L3.293 7.293A1 1 0 013 6.586V4z" />
-          </svg>
-          <span>Filters</span>
-        </button>
-
-        <button
-          onClick={onRefresh}
-          className="flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-semibold text-slate-200 hover:bg-neutral-800 hover:text-[#f7ce00] transition duration-150 hover:-translate-y-0.5 active:translate-y-0 active:scale-95"
-        >
-          <svg className={`h-4 w-4 text-neutral-400 ${isFetchingLive ? "animate-spin" : ""}`} fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-          </svg>
-          <span>Refresh</span>
-        </button>
+      <div className="hidden flex-col items-center gap-2 md:flex">
+        {showWeather && props.weatherStatus && (
+          <p role="status" className="rounded-md bg-surface/90 px-2.5 py-1 text-xs text-muted">
+            {props.weatherStatus}
+          </p>
+        )}
+        {settings.colorByAltitude && <AltitudeLegend unit={settings.altitudeUnit} />}
       </div>
 
-      {showFilterModal && (
-        <div className="toolbar-pop-in absolute bottom-20 left-1/2 -translate-x-1/2 z-30 w-80 rounded-xl border border-neutral-700 bg-neutral-900/95 p-4 shadow-2xl backdrop-blur-xl">
-          <div className="flex items-center justify-between border-b border-neutral-800 pb-2 mb-3">
-            <span className="font-bold text-sm text-white">Live OpenSky Filters</span>
-            <button onClick={() => setShowFilterModal(false)} className="text-neutral-400 transition-transform duration-150 hover:scale-110 active:scale-90 hover:text-white" aria-label="Close filters">
-              <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" d="m6 6 12 12M18 6 6 18" />
-              </svg>
-            </button>
-          </div>
-          <div className="flex flex-col gap-3 text-xs">
-            <div>
-              <div className="flex justify-between text-neutral-300 mb-1">
-                <span>Max Altitude</span>
-                <span className="font-bold text-yellow-400">{altitudeRange.toLocaleString()} ft</span>
-              </div>
-              <input
-                type="range"
-                min="3000"
-                max="45000"
-                step="1000"
-                value={altitudeRange}
-                onChange={(e) => setAltitudeRange(Number(e.target.value))}
-                className="w-full accent-yellow-400 cursor-pointer"
-              />
-            </div>
+      <div
+        role="toolbar"
+        aria-label="Map tools"
+        className="flex w-full justify-around border-t border-line bg-surface px-1 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1 md:panel md:w-auto md:gap-1 md:p-1"
+      >
+        <ToolButton icon="list" active={props.listOpen} onClick={props.onToggleList}>
+          Flights
+        </ToolButton>
+        <ToolButton icon="filter" active={menu === "filters"} expanded={menu === "filters"} badge={activeFilterCount} onClick={() => toggle("filters")}>
+          Filters
+        </ToolButton>
+        <ToolButton icon="globe" active={menu === "places"} expanded={menu === "places"} onClick={() => toggle("places")}>
+          Go to
+        </ToolButton>
+        <ToolButton icon="rain" active={showWeather} onClick={props.onToggleWeather}>
+          Rain
+        </ToolButton>
+        <ToolButton icon="display" active={menu === "display"} expanded={menu === "display"} onClick={() => toggle("display")}>
+          Display
+        </ToolButton>
+      </div>
+    </div>
+  );
+}
 
-            <div>
-              <div className="flex justify-between text-neutral-300 mb-1">
-                <span>Max Ground Speed</span>
-                <span className="font-bold text-yellow-400">{speedRange} kts</span>
-              </div>
-              <input
-                type="range"
-                min="100"
-                max="650"
-                step="25"
-                value={speedRange}
-                onChange={(e) => setSpeedRange(Number(e.target.value))}
-                className="w-full accent-yellow-400 cursor-pointer"
-              />
-            </div>
-
-            <div className="flex justify-between pt-2">
-              <button
-                onClick={() => {
-                  setAltitudeRange(45000);
-                  setSpeedRange(650);
-                }}
-                className="text-neutral-400 transition-colors duration-150 hover:underline"
-              >
-                Reset
-              </button>
-              <button
-                onClick={() => setShowFilterModal(false)}
-                className="rounded bg-yellow-400 px-3 py-1 font-bold text-neutral-950 transition-transform duration-150 hover:scale-105 active:scale-95"
-              >
-                Apply
-              </button>
-            </div>
-          </div>
-        </div>
+function ToolButton({
+  icon,
+  active,
+  expanded,
+  badge = 0,
+  onClick,
+  children,
+}: {
+  icon: IconName;
+  active: boolean;
+  /** Set for buttons that open a menu; the others are plain on/off toggles. */
+  expanded?: boolean;
+  badge?: number;
+  onClick: () => void;
+  children: string;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={expanded === undefined ? active : undefined}
+      aria-expanded={expanded}
+      className={`relative flex min-h-12 min-w-14 flex-col items-center justify-center gap-1 rounded-lg px-2 text-xs font-medium md:min-h-9 md:flex-row md:gap-2 md:px-3 md:text-sm ${
+        active ? "bg-raised text-accent" : "text-ink hover:bg-raised"
+      }`}
+    >
+      <Icon name={icon} className="size-5 md:size-4" />
+      {children}
+      {badge > 0 && (
+        <span className="grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[11px] font-semibold text-surface max-md:absolute max-md:right-1.5 max-md:top-0.5">
+          {badge}
+          <span className="sr-only"> active</span>
+        </span>
       )}
+    </button>
+  );
+}
 
-      {showSettingsModal && (
-        <div className="toolbar-pop-in absolute bottom-20 left-1/2 -translate-x-1/2 z-30 w-80 rounded-xl border border-neutral-700 bg-neutral-900/95 p-4 shadow-2xl backdrop-blur-xl">
-          <div className="flex items-center justify-between border-b border-neutral-800 pb-2 mb-3">
-            <span className="font-bold text-sm text-white">Map Display Settings</span>
-            <button onClick={() => setShowSettingsModal(false)} className="text-neutral-400 transition-transform duration-150 hover:scale-110 active:scale-90 hover:text-white" aria-label="Close settings">
-              <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                <path strokeLinecap="round" d="m6 6 12 12M18 6 6 18" />
-              </svg>
-            </button>
-          </div>
-          <div className="flex flex-col gap-3 text-xs">
-            <div className="flex items-center justify-between">
-              <span>Map Base Layer</span>
-              <select
-                value={mapType}
-                onChange={(e) => setMapType(e.target.value as MapType)}
-                className="map-layer-select cursor-pointer rounded-md border border-neutral-700 bg-neutral-800 px-2.5 py-1 pr-7 text-slate-200 transition-colors hover:border-yellow-400/60 focus:border-yellow-400 focus:outline-none focus:ring-2 focus:ring-yellow-400/30"
-              >
-                <option value="dark">Dark Matter</option>
-                <option value="satellite">World Satellite</option>
-                <option value="light">Voyager Light</option>
-              </select>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>Speed Units</span>
-              <span className="font-bold text-yellow-400">Knots (kts)</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>Altitude Units</span>
-              <span className="font-bold text-yellow-400">Feet (ft)</span>
-            </div>
-            <div className="flex items-center justify-between">
-              <span>Data Source</span>
-              <span className="font-mono text-emerald-400">OpenSky Network API</span>
-            </div>
-          </div>
-        </div>
+function AltitudeLegend({ unit }: { unit: Settings["altitudeUnit"] }) {
+  return (
+    <div className="flex items-center gap-3 rounded-md bg-surface/90 px-2.5 py-1 text-xs text-muted">
+      <span>Altitude ({unit})</span>
+      {ALTITUDE_STEPS.map(({ from, color }, index) => (
+        <span key={from} className="flex items-center gap-1 tabular-nums">
+          <span className="size-2 rounded-full" style={{ backgroundColor: color }} />
+          {index === 0
+            ? "Low"
+            : `${formatCount(Math.round(convertAltitude(from, unit) / 100) / 10)}k+`}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function FilterMenu({
+  filters,
+  onFiltersChange,
+  countries,
+  matchCount,
+  settings,
+  activeFilterCount,
+}: BottomToolbarProps) {
+  const { minAltitude, maxAltitude, maxSpeed } = filters;
+  return (
+    <div className="space-y-4 text-sm">
+      <Slider
+        label="Lowest altitude"
+        value={minAltitude}
+        shown={minAltitude === 0 ? "Any" : formatAltitude(minAltitude, settings.altitudeUnit)}
+        min={0}
+        max={ALTITUDE_LIMIT - 1_000}
+        step={1_000}
+        onChange={(value) =>
+          onFiltersChange({ minAltitude: value, maxAltitude: Math.max(maxAltitude, value + 1_000) })
+        }
+      />
+      <Slider
+        label="Highest altitude"
+        value={maxAltitude}
+        shown={
+          maxAltitude === ALTITUDE_LIMIT ? "Any" : formatAltitude(maxAltitude, settings.altitudeUnit)
+        }
+        min={1_000}
+        max={ALTITUDE_LIMIT}
+        step={1_000}
+        onChange={(value) =>
+          onFiltersChange({ maxAltitude: value, minAltitude: Math.min(minAltitude, value - 1_000) })
+        }
+      />
+      <Slider
+        label="Top speed"
+        value={maxSpeed}
+        shown={maxSpeed === SPEED_LIMIT ? "Any" : formatSpeed(maxSpeed, settings.speedUnit)}
+        min={50}
+        max={SPEED_LIMIT}
+        step={25}
+        onChange={(value) => onFiltersChange({ maxSpeed: value })}
+      />
+      <label className="flex items-center justify-between gap-4">
+        Registered in
+        <select
+          value={filters.country}
+          onChange={(event) => onFiltersChange({ country: event.target.value })}
+          className="field w-44 px-2 py-1.5"
+        >
+          <option value="">Any country</option>
+          {countries.map(([country, total]) => (
+            <option key={country} value={country}>
+              {country} ({formatCount(total)})
+            </option>
+          ))}
+        </select>
+      </label>
+      <Toggle
+        label="Show aircraft on the ground"
+        checked={filters.showGround}
+        onChange={(showGround) => onFiltersChange({ showGround })}
+      />
+      <Toggle
+        label="Only emergency squawks"
+        checked={filters.emergencyOnly}
+        onChange={(emergencyOnly) => onFiltersChange({ emergencyOnly })}
+      />
+      <div className="flex items-center justify-between border-t border-line pt-3">
+        <span role="status" className="text-muted">
+          {formatCount(matchCount)} aircraft match
+        </span>
+        <button
+          type="button"
+          disabled={activeFilterCount === 0}
+          onClick={() => onFiltersChange(DEFAULT_FILTERS)}
+          className="font-medium text-accent hover:underline disabled:text-muted disabled:no-underline"
+        >
+          Clear filters
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PlacesMenu({ onGoTo }: { onGoTo: (center: LatLng, zoom: number) => void }) {
+  const [problem, setProblem] = useState<string | null>(null);
+
+  function goToMyLocation() {
+    setProblem(null);
+    if (!navigator.geolocation) {
+      setProblem("This browser cannot share your location.");
+      return;
+    }
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => onGoTo([coords.latitude, coords.longitude], 8),
+      () => setProblem("Your location is not available. Check the browser's location permission."),
+      { timeout: 10_000, maximumAge: 300_000 },
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-2 gap-1 text-sm">
+      <button
+        type="button"
+        onClick={goToMyLocation}
+        className="col-span-2 flex items-center gap-2 rounded-lg px-3 py-2 text-left font-medium text-accent hover:bg-raised"
+      >
+        <Icon name="locate" /> Near me
+      </button>
+      {problem && (
+        <p role="alert" className="col-span-2 px-3 pb-2 text-xs text-danger">
+          {problem}
+        </p>
       )}
-    </>
+      {PLACES.map(({ name, center, zoom }) => (
+        <button
+          key={name}
+          type="button"
+          onClick={() => onGoTo(center, zoom)}
+          className="rounded-lg px-3 py-2 text-left hover:bg-raised"
+        >
+          {name}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function DisplayMenu({ settings, onSettingsChange }: BottomToolbarProps) {
+  return (
+    <div className="space-y-4 text-sm">
+      <Choice
+        label="Map"
+        options={MAP_TYPES}
+        value={settings.mapType}
+        onChange={(mapType) => onSettingsChange({ mapType })}
+      />
+      <Choice
+        label="Altitude"
+        options={[["ft", "Feet"], ["m", "Metres"]]}
+        value={settings.altitudeUnit}
+        onChange={(altitudeUnit) => onSettingsChange({ altitudeUnit })}
+      />
+      <Choice
+        label="Speed"
+        options={[["kts", "Knots"], ["km/h", "km/h"], ["mph", "mph"]]}
+        value={settings.speedUnit}
+        onChange={(speedUnit) => onSettingsChange({ speedUnit })}
+      />
+      <Toggle
+        label="Colour by altitude"
+        checked={settings.colorByAltitude}
+        onChange={(colorByAltitude) => onSettingsChange({ colorByAltitude })}
+      />
+      <Toggle
+        label="Callsigns when zoomed in"
+        checked={settings.showLabels}
+        onChange={(showLabels) => onSettingsChange({ showLabels })}
+      />
+    </div>
+  );
+}
+
+function Choice<Value extends string>({
+  label,
+  options,
+  value,
+  onChange,
+}: {
+  label: string;
+  options: [Value, ReactNode][];
+  value: Value;
+  onChange: (value: Value) => void;
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-1.5 text-muted">{label}</legend>
+      <div className="field flex p-0.5">
+        {options.map(([option, name]) => (
+          <label
+            key={option}
+            className="flex-1 cursor-pointer rounded-md py-1.5 text-center font-medium text-muted hover:text-ink has-checked:bg-line has-checked:text-ink has-focus-visible:outline-2 has-focus-visible:outline-accent"
+          >
+            <input
+              type="radio"
+              name={label}
+              className="sr-only"
+              checked={option === value}
+              onChange={() => onChange(option)}
+            />
+            {name}
+          </label>
+        ))}
+      </div>
+    </fieldset>
+  );
+}
+
+function Toggle({
+  label,
+  checked,
+  onChange,
+}: {
+  label: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <label className="flex cursor-pointer items-center justify-between gap-4">
+      {label}
+      <input
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        onChange={(event) => onChange(event.target.checked)}
+        className="relative h-5 w-9 shrink-0 cursor-pointer appearance-none rounded-full bg-line transition-colors before:absolute before:left-0.5 before:top-0.5 before:size-4 before:rounded-full before:bg-ink before:transition-transform checked:bg-accent checked:before:translate-x-4 checked:before:bg-surface"
+      />
+    </label>
+  );
+}
+
+function Slider({
+  label,
+  shown,
+  onChange,
+  ...range
+}: {
+  label: string;
+  value: number;
+  shown: string;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (value: number) => void;
+}) {
+  return (
+    <label className="block">
+      <span className="mb-1.5 flex justify-between">
+        {label}
+        <span className="tabular-nums text-muted">{shown}</span>
+      </span>
+      <input
+        type="range"
+        {...range}
+        aria-valuetext={shown}
+        onChange={(event) => onChange(Number(event.target.value))}
+        className="block w-full cursor-pointer accent-accent"
+      />
+    </label>
   );
 }

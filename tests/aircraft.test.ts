@@ -1,0 +1,154 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import {
+  dropSpikes,
+  extendHistory,
+  fromOpenSky,
+  fromReadsb,
+  joinTrack,
+  matchesFilters,
+  searchFlights,
+  toFlight,
+} from "../app/lib/aircraft.ts";
+import { DEFAULT_FILTERS, type Flight } from "../app/components/types.ts";
+import { countryFromHex } from "../app/lib/countries.ts";
+
+const LIMITS = { altitude: 45_000, speed: 650 };
+const STATE = [
+  "39de4f", "TVF119W ", "France", 1000, 1005, 0.9581, 46.0757, 10058.4, false,
+  221.94, 216.23, 0, null, 10485.12, "7640", false, 0, 4,
+];
+
+function flight(overrides: Partial<Flight> = {}): Flight {
+  return { ...toFlight(fromOpenSky(STATE, 1010)!, 100_000), ...overrides };
+}
+
+test("OpenSky states are converted to aviation units", () => {
+  const result = flight();
+  assert.equal(result.callsign, "TVF119W");
+  assert.equal(result.altitudeFt, 33_000);
+  assert.equal(result.speedKts, 431);
+  assert.equal(result.category, 4);
+  assert.equal(result.positionAt, 90_000, "position age is taken from time_position");
+});
+
+test("aircraft without a position are dropped", () => {
+  const state = [...STATE];
+  state[5] = null;
+  assert.equal(fromOpenSky(state, 1010), null);
+  assert.equal(fromReadsb({ hex: "a87318", flight: "UAL946" }), null);
+});
+
+test("readsb aircraft are converted, including on-ground altitude", () => {
+  const air = toFlight(
+    fromReadsb({
+      hex: "a87318", type: "adsb_icao", flight: "UAL946  ", r: "N64321", t: "A21N",
+      alt_baro: 35000, gs: 505.4, track: 71.06, baro_rate: 0, squawk: "6342",
+      category: "A3", lat: 51.46, lon: -0.81, seen_pos: 0.2,
+    })!,
+    0,
+  );
+  assert.equal(air.callsign, "UAL946");
+  assert.equal(air.country, "United States");
+  assert.equal(air.category, 4);
+  assert.equal(air.onGround, false);
+  const ground = toFlight(fromReadsb({ hex: "400a0f", alt_baro: "ground", lat: 1, lon: 1 })!, 0);
+  assert.equal(ground.onGround, true);
+  assert.equal(ground.altitudeFt, null);
+});
+
+test("a missing callsign falls back to registration, then hex", () => {
+  const row = fromReadsb({ hex: "a87318", r: "N64321", lat: 1, lon: 1 })!;
+  assert.equal(toFlight(row, 0).callsign, "N64321");
+  assert.equal(toFlight(row, 0).hasCallsign, false);
+  row[15] = null;
+  assert.equal(toFlight(row, 0).callsign, "A87318");
+});
+
+test("sliders at their end mean no limit", () => {
+  const high = flight({ altitudeFt: 51_000, speedKts: 700 });
+  assert.equal(matchesFilters(high, DEFAULT_FILTERS, LIMITS), true);
+  assert.equal(matchesFilters(high, { ...DEFAULT_FILTERS, maxAltitude: 44_000 }, LIMITS), false);
+});
+
+test("filters handle ground traffic, country, emergencies and unknown values", () => {
+  assert.equal(matchesFilters(flight({ onGround: true }), DEFAULT_FILTERS, LIMITS), false);
+  assert.equal(
+    matchesFilters(flight({ onGround: true }), { ...DEFAULT_FILTERS, showGround: true }, LIMITS),
+    true,
+  );
+  assert.equal(matchesFilters(flight(), { ...DEFAULT_FILTERS, country: "Spain" }, LIMITS), false);
+  const emergency = { ...DEFAULT_FILTERS, emergencyOnly: true };
+  assert.equal(matchesFilters(flight(), emergency, LIMITS), false);
+  assert.equal(matchesFilters(flight({ squawk: "7700" }), emergency, LIMITS), true);
+  const unknown = flight({ altitudeFt: null });
+  assert.equal(matchesFilters(unknown, DEFAULT_FILTERS, LIMITS), true);
+  assert.equal(matchesFilters(unknown, { ...DEFAULT_FILTERS, minAltitude: 1000 }, LIMITS), false);
+});
+
+test("search ranks exact and prefix callsigns above countries", () => {
+  const all = [
+    flight({ id: "000001", callsign: "XFRA1", country: "Spain" }),
+    flight({ id: "000002", callsign: "ABC1", country: "France" }),
+    flight({ id: "000003", callsign: "FRA9", country: "Spain" }),
+    flight({ id: "000004", callsign: "FRA", country: "Spain" }),
+  ];
+  assert.deepEqual(
+    searchFlights(all, " fra ").map((item) => item.callsign),
+    ["FRA", "FRA9", "XFRA1", "ABC1"],
+  );
+  assert.deepEqual(searchFlights(all, "  "), []);
+});
+
+test("history only grows when an aircraft reports a new position", () => {
+  const first = extendHistory(new Map(), [flight()]);
+  const same = extendHistory(first, [flight()]);
+  assert.equal(same.get("39de4f")!.length, 1);
+  const moved = extendHistory(same, [flight({ latitude: 47, positionAt: 120_000 })]);
+  assert.equal(moved.get("39de4f")!.length, 2);
+  assert.equal(extendHistory(moved, []).size, 0);
+});
+
+test("history is capped", () => {
+  let history = new Map();
+  for (let i = 0; i < 100; i++) {
+    history = extendHistory(history, [flight({ latitude: i / 10, positionAt: i * 20_000 + 1000 })]);
+  }
+  assert.equal(history.get("39de4f").length, 40);
+});
+
+test("recorded and observed tracks join without overlapping", () => {
+  const point = (time: number) => ({ time, latitude: 0, longitude: 0, altitudeFt: 0 });
+  assert.deepEqual(
+    joinTrack([point(1), point(5)], [point(4), point(5), point(9)]).map((item) => item.time),
+    [1, 5, 9],
+  );
+});
+
+test("countries come from the ICAO address block", () => {
+  assert.equal(countryFromHex("4b8412"), "Turkey");
+  assert.equal(countryFromHex("ffffff"), null);
+  assert.equal(countryFromHex("zz"), null);
+});
+
+test("position spikes no aircraft could fly are removed from tracks", () => {
+  // Taken from a real OpenSky track that jumps 680 km east and back in 90 s.
+  const at = (time: number, latitude: number, longitude: number) => ({
+    time, latitude, longitude, altitudeFt: 10_000,
+  });
+  const track = [at(0, 51.43, -2.65), at(28, 51.42, -2.59), at(56, 51.416, 7.22), at(116, 51.403, -2.33), at(176, 51.4, -2.1)];
+  assert.deepEqual(dropSpikes(track).map((point) => point.time), [0, 28, 116, 176]);
+  const ocean = [at(0, 52.45, -58.2), at(9867, 53.94, -14.77), at(10_684, 53.35, -11.62)];
+  assert.equal(dropSpikes(ocean).length, 3, "long gaps in coverage are kept");
+});
+
+test("altitudes are kept within what aircraft can really report", () => {
+  const withAltitude = (meters: number) => {
+    const state = [...STATE];
+    state[7] = meters;
+    return fromOpenSky(state, 1010)![5];
+  };
+  assert.equal(withAltitude(-70), 0);
+  assert.equal(withAltitude(27_340), null);
+  assert.equal(withAltitude(13_716), 45_000);
+});

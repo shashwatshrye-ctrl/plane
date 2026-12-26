@@ -1,293 +1,290 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
-import { Flight, MapType } from "./types";
+import L from "leaflet";
+import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
+import type { LatLng } from "../lib/geo";
+import { AircraftCanvas, type RouteOverlay } from "./AircraftCanvas";
+import type { Flight, MapType, Settings } from "./types";
 
-interface FlightMapProps {
-  flights: Flight[];
-  selectedFlightId: string | null;
-  onSelectFlightId: (id: string) => void;
-  flightTrack: [number, number][];
-  mapType: MapType;
-  isFollowing: boolean;
-  showWeatherOverlay: boolean;
+const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
+const ESRI_CREDIT = 'Map &copy; <a href="https://www.esri.com">Esri</a>';
+
+const BASE_LAYERS: Record<MapType, { base: string; labels: string; nativeZoom: number }> = {
+  dark: {
+    base: `${ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
+    labels: `${ESRI}/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
+    nativeZoom: 16,
+  },
+  light: {
+    base: `${ESRI}/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
+    labels: `${ESRI}/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
+    nativeZoom: 16,
+  },
+  satellite: {
+    base: `${ESRI}/World_Imagery/MapServer/tile/{z}/{y}/{x}`,
+    labels: `${ESRI}/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}`,
+    nativeZoom: 18,
+  },
+};
+
+const RADAR_INDEX = "https://api.rainviewer.com/public/weather-maps.json";
+const RADAR_REFRESH_MS = 5 * 60_000;
+
+export interface ViewState {
+  center: { lat: number; lon: number };
+  zoom: number;
+  bounds: { south: number; north: number; west: number; east: number };
 }
 
-function createPlaneMarkerSvg(heading: number, isSelected: boolean) {
-  const fillColor = isSelected ? "#ef4444" : "#f7ce00";
-  const strokeColor = isSelected ? "#ffffff" : "#181b1f";
-  return `
-    <div style="width: 28px; height: 28px; display: flex; align-items: center; justify-content: center; transform: rotate(${heading}deg); transition: transform 0.3s ease;">
-      <svg width="24" height="24" viewBox="0 0 24 24" fill="${fillColor}" stroke="${strokeColor}" stroke-width="0.8" style="filter: drop-shadow(0 1px 3px rgba(0,0,0,0.8));">
-        <path d="M12 2L13.5 9L21 13V15.5L13.5 13.5L13 19.5L16 21.5V23L12 22L8 23V21.5L11 19.5L10.5 13.5L3 15.5V13L10.5 9L12 2Z" />
-      </svg>
-    </div>
-  `;
+/** Pixels covered by panels, so flights are centred in what is left. */
+export interface MapInsets {
+  left: number;
+  right: number;
+  bottom: number;
+}
+
+export interface FlightMapHandle {
+  zoomIn(): void;
+  zoomOut(): void;
+  goTo(center: LatLng, zoom: number): void;
+  focusFlight(flight: Flight, insets: MapInsets): void;
+}
+
+interface FlightMapProps {
+  ref: Ref<FlightMapHandle>;
+  flights: Flight[];
+  selectedId: string | null;
+  overlay: RouteOverlay | null;
+  settings: Settings;
+  showWeather: boolean;
+  following: boolean;
+  insets: MapInsets;
+  onSelect: (id: string | null) => void;
+  onViewChange: (view: ViewState) => void;
+  onFollowEnd: () => void;
+  onWeatherStatus: (status: string | null) => void;
+}
+
+function insetCenter(map: L.Map, [lat, lon]: LatLng, zoom: number, insets: MapInsets) {
+  const point = map
+    .project([lat, lon], zoom)
+    .add([(insets.right - insets.left) / 2, insets.bottom / 2]);
+  return map.unproject(point, zoom);
+}
+
+/** Longitude of the world copy closest to what is on screen now. */
+function nearestCopy(map: L.Map, lon: number) {
+  return lon + 360 * Math.round((map.getCenter().lng - lon) / 360);
 }
 
 export default function FlightMap({
+  ref,
   flights,
-  selectedFlightId,
-  onSelectFlightId,
-  flightTrack,
-  mapType,
-  isFollowing,
-  showWeatherOverlay,
+  selectedId,
+  overlay,
+  settings,
+  showWeather,
+  following,
+  insets,
+  onSelect,
+  onViewChange,
+  onFollowEnd,
+  onWeatherStatus,
 }: FlightMapProps) {
-  const mapContainerRef = useRef<HTMLDivElement | null>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const mapRef = useRef<any>(null);
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const markersRef = useRef<Map<string, any>>(new Map());
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const trackLineRef = useRef<any>(null);
+  const containerRef = useRef<HTMLDivElement>(null);
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [instance, setInstance] = useState<{ map: L.Map; aircraft: AircraftCanvas } | null>(null);
+  const { mapType, colorByAltitude, showLabels } = settings;
 
-  const selectedFlight = flights.find((f) => f.id === selectedFlightId);
+  const handlers = useRef({ onSelect, onViewChange, onFollowEnd, onWeatherStatus });
+  useEffect(() => {
+    handlers.current = { onSelect, onViewChange, onFollowEnd, onWeatherStatus };
+  });
 
   useEffect(() => {
-    if (typeof window === "undefined" || !mapContainerRef.current) return;
-    let isMounted = true;
-
-    import("leaflet").then((L) => {
-      if (!isMounted || !mapContainerRef.current) return;
-      if (mapRef.current) return;
-
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      delete (L.Icon.Default.prototype as any)._getIconUrl;
-      L.Icon.Default.mergeOptions({
-        iconRetinaUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon-2x.png",
-        iconUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-icon.png",
-        shadowUrl: "https://unpkg.com/leaflet@1.9.4/dist/images/marker-shadow.png",
-      });
-
-      const map = L.map(mapContainerRef.current, {
-        center: [32.0, 20.0],
-        zoom: 3,
-        zoomControl: false,
-        attributionControl: true,
-        minZoom: 2,
-        maxZoom: 18,
-      });
-
-      const tileUrl =
-        mapType === "satellite"
-          ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-          : mapType === "light"
-          ? "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          : "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
-
-      const baseLayer = L.tileLayer(tileUrl, {
-        attribution: '&copy; <a href="https://opensky-network.org">OpenSky Network</a> &copy; Esri',
-        maxZoom: 19,
-      }).addTo(map);
-
-      let labelsLayer: any = null;
-      if (mapType === "dark") {
-        labelsLayer = L.tileLayer(
-          "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-          { maxZoom: 19 }
-        ).addTo(map);
-      }
-
-      (map as any)._baseLayer = baseLayer;
-      (map as any)._labelsLayer = labelsLayer;
-      mapRef.current = map;
+    const map = L.map(containerRef.current!, {
+      center: [35, 15],
+      zoom: window.innerWidth < 768 ? 2 : 3,
+      minZoom: 2,
+      maxZoom: 16,
+      zoomControl: false,
+      attributionControl: false,
+      // With fading on, Leaflet can leave old, blurry tiles behind after flyTo().
+      fadeAnimation: false,
+      worldCopyJump: true,
+      maxBounds: [
+        [-85, -Infinity],
+        [85, Infinity],
+      ],
+      maxBoundsViscosity: 1,
     });
+    L.control
+      .attribution({ position: "bottomleft", prefix: false })
+      .addAttribution(
+        'Flights: <a href="https://opensky-network.org">OpenSky Network</a>, <a href="https://adsb.lol">adsb.lol</a>, <a href="https://www.adsbdb.com">adsbdb</a>',
+      )
+      .addTo(map);
+    const aircraft = new AircraftCanvas(map, canvasRef.current!);
+
+    const reportView = () => {
+      const center = map.getCenter().wrap();
+      const bounds = map.getBounds();
+      handlers.current.onViewChange({
+        center: { lat: center.lat, lon: center.lng },
+        zoom: map.getZoom(),
+        bounds: {
+          south: bounds.getSouth(),
+          north: bounds.getNorth(),
+          west: bounds.getWest(),
+          east: bounds.getEast(),
+        },
+      });
+    };
+    // Following an aircraft moves the map constantly; report at a calm pace.
+    let viewTimer: ReturnType<typeof setTimeout> | undefined;
+    map.on("moveend resize", () => {
+      viewTimer ??= setTimeout(() => {
+        viewTimer = undefined;
+        reportView();
+      }, 300);
+    });
+    reportView();
+
+    const reach = (event: L.LeafletMouseEvent) =>
+      (event.originalEvent as PointerEvent).pointerType === "touch" ? 26 : 16;
+    map.on("mousemove", (event) => {
+      const id = aircraft.hitTest(event.containerPoint.x, event.containerPoint.y, 14);
+      aircraft.setHovered(id);
+      map.getContainer().style.cursor = id ? "pointer" : "";
+    });
+    map.on("mouseout", () => aircraft.setHovered(null));
+    map.on("click", (event) => {
+      handlers.current.onSelect(
+        aircraft.hitTest(event.containerPoint.x, event.containerPoint.y, reach(event)),
+      );
+    });
+    map.on("dragstart", () => handlers.current.onFollowEnd());
+
+    const observer = new ResizeObserver(() => map.invalidateSize({ pan: false }));
+    observer.observe(containerRef.current!);
+    setInstance({ map, aircraft });
 
     return () => {
-      isMounted = false;
-      if (mapRef.current) {
-        mapRef.current.remove();
-        mapRef.current = null;
-      }
+      clearTimeout(viewTimer);
+      observer.disconnect();
+      aircraft.destroy();
+      map.remove();
     };
   }, []);
 
   useEffect(() => {
-    if (!mapRef.current) return;
-    import("leaflet").then((L) => {
-      const map = mapRef.current;
-      if (map._baseLayer) map.removeLayer(map._baseLayer);
-      if (map._labelsLayer) {
-        map.removeLayer(map._labelsLayer);
-        map._labelsLayer = null;
-      }
-
-      const tileUrl =
-        mapType === "satellite"
-          ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}"
-          : mapType === "light"
-          ? "https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          : "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}";
-
-      map._baseLayer = L.tileLayer(tileUrl, {
-        attribution: '&copy; <a href="https://opensky-network.org">OpenSky Network</a> &copy; Esri',
-        maxZoom: 19,
-      }).addTo(map);
-
-      if (mapType === "dark") {
-        map._labelsLayer = L.tileLayer(
-          "https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}",
-          { maxZoom: 19 }
-        ).addTo(map);
-      }
-    });
-  }, [mapType]);
+    if (!instance) return;
+    const { base, labels, nativeZoom } = BASE_LAYERS[mapType];
+    const options = { maxZoom: 16, maxNativeZoom: nativeZoom, attribution: ESRI_CREDIT };
+    const layers = [
+      L.tileLayer(base, { ...options, zIndex: 1 }).addTo(instance.map),
+      L.tileLayer(labels, { ...options, zIndex: 3 }).addTo(instance.map),
+    ];
+    return () => layers.forEach((layer) => layer.remove());
+  }, [instance, mapType]);
 
   useEffect(() => {
-    if (!mapRef.current) return;
-    import("leaflet").then((L) => {
-      const map = mapRef.current;
-      const currentMarkers = markersRef.current;
+    if (!instance || !showWeather) return;
+    const controller = new AbortController();
+    let layer: L.TileLayer | null = null;
 
-      flights.forEach((flight) => {
-        const isSelected = flight.id === selectedFlightId;
-        const heading = flight.heading ?? 0;
-        const iconHtml = createPlaneMarkerSvg(heading, isSelected);
-
-        const customIcon = L.divIcon({
-          html: iconHtml,
-          className: `plane-marker ${isSelected ? "selected" : ""}`,
-          iconSize: [28, 28],
-          iconAnchor: [14, 14],
-        });
-
-        if (currentMarkers.has(flight.id)) {
-          const marker = currentMarkers.get(flight.id);
-          marker.setLatLng([flight.latitude, flight.longitude]);
-          marker.setIcon(customIcon);
-        } else {
-          const marker = L.marker([flight.latitude, flight.longitude], {
-            icon: customIcon,
-            title: `${flight.callsign} (${flight.country})`,
-          }).addTo(map);
-
-          marker.bindTooltip(
-            `<div class="flex flex-col gap-0.5">
-              <span class="font-bold text-yellow-400 text-xs">${flight.callsign}</span>
-              <span class="text-slate-300 text-[10px]">${flight.country}</span>
-              <span class="text-slate-400 text-[9px]">${flight.altitudeFt ? `${flight.altitudeFt.toLocaleString()} ft` : "—"} · ${flight.velocityKts ? `${flight.velocityKts} kts` : "—"}</span>
-            </div>`,
-            {
-              className: "flight-tooltip",
-              direction: "top",
-              offset: [0, -14],
-            }
-          );
-
-          marker.on("click", (e) => {
-            L.DomEvent.stopPropagation(e);
-            onSelectFlightId(flight.id);
-          });
-
-          currentMarkers.set(flight.id, marker);
+    async function load() {
+      try {
+        const response = await fetch(RADAR_INDEX, { signal: controller.signal });
+        if (!response.ok) throw new Error(`Radar answered ${response.status}`);
+        const index = (await response.json()) as {
+          host: string;
+          radar: { past: { time: number; path: string }[] };
+        };
+        const latest = index.radar.past.at(-1);
+        if (!latest) throw new Error("No radar frames");
+        const next = L.tileLayer(`${index.host}${latest.path}/256/{z}/{x}/{y}/2/1_1.png`, {
+          opacity: 0.6,
+          maxNativeZoom: 7,
+          maxZoom: 16,
+          zIndex: 2,
+          attribution: 'Radar: <a href="https://www.rainviewer.com">RainViewer</a>',
+        }).addTo(instance!.map);
+        layer?.remove();
+        layer = next;
+        const time = new Date(latest.time * 1000).toISOString().slice(11, 16);
+        handlers.current.onWeatherStatus(`Rain radar from ${time} UTC`);
+      } catch {
+        if (!controller.signal.aborted && !layer) {
+          handlers.current.onWeatherStatus("Rain radar is unavailable right now");
         }
-      });
-    });
-  }, [flights, selectedFlightId, onSelectFlightId]);
+      }
+    }
+    void load();
+    const timer = setInterval(load, RADAR_REFRESH_MS);
+    return () => {
+      controller.abort();
+      clearInterval(timer);
+      layer?.remove();
+      handlers.current.onWeatherStatus(null);
+    };
+  }, [instance, showWeather]);
+
+  useEffect(() => instance?.aircraft.setFlights(flights), [instance, flights]);
+  useEffect(() => instance?.aircraft.setOverlay(overlay), [instance, overlay]);
+  useEffect(
+    () => instance?.aircraft.setOptions({ selectedId, colorByAltitude, showLabels }),
+    [instance, selectedId, colorByAltitude, showLabels],
+  );
 
   useEffect(() => {
-    if (!mapRef.current) return;
-    import("leaflet").then((L) => {
-      const map = mapRef.current;
-
-      if (trackLineRef.current) {
-        map.removeLayer(trackLineRef.current);
-        trackLineRef.current = null;
-      }
-
-      if (!selectedFlight || flightTrack.length === 0) return;
-
-      const trackGroup = L.featureGroup();
-
-      if (flightTrack.length > 1) {
-        const pathLine = L.polyline(flightTrack, {
-          color: "#f7ce00",
-          weight: 3,
-          opacity: 0.9,
-        });
-        trackGroup.addLayer(pathLine);
-      }
-
-      const currentPin = L.circleMarker([selectedFlight.latitude, selectedFlight.longitude], {
-        radius: 6,
-        color: "#f7ce00",
-        fillColor: "#181b1f",
-        fillOpacity: 1,
-        weight: 2,
-      }).bindTooltip(`<b>${selectedFlight.callsign}</b> (${selectedFlight.country})`, {
-        permanent: true,
-        direction: "bottom",
-        className: "flight-tooltip",
-      });
-
-      trackGroup.addLayer(currentPin);
-      trackGroup.addTo(map);
-      trackLineRef.current = trackGroup;
-
-      if (isFollowing) {
-        map.panTo([selectedFlight.latitude, selectedFlight.longitude], { animate: true });
+    if (!instance || !following) return;
+    const { map, aircraft } = instance;
+    let zooming = false;
+    const zoomStart = () => (zooming = true);
+    const zoomEnd = () => (zooming = false);
+    map.on("zoomstart", zoomStart);
+    map.on("zoomend", zoomEnd);
+    aircraft.onSelectedMove(([lat, lon]) => {
+      if (zooming) return;
+      const center = insetCenter(map, [lat, nearestCopy(map, lon)], map.getZoom(), insets);
+      const offset = map.latLngToContainerPoint(center).subtract(map.getSize().divideBy(2));
+      if (Math.abs(offset.x) >= 1 || Math.abs(offset.y) >= 1) {
+        map.panBy(offset, { animate: false });
       }
     });
-  }, [selectedFlight, flightTrack, isFollowing]);
+    return () => {
+      aircraft.onSelectedMove(null);
+      map.off("zoomstart", zoomStart);
+      map.off("zoomend", zoomEnd);
+    };
+  }, [instance, following, insets]);
 
-  const handleZoomIn = () => mapRef.current?.zoomIn();
-  const handleZoomOut = () => mapRef.current?.zoomOut();
-  const handleResetLocation = () => mapRef.current?.flyTo([32.0, 20.0], 3);
-  const handleToggleFullscreen = () => {
-    if (!document.fullscreenElement) {
-      document.documentElement.requestFullscreen();
-    } else {
-      document.exitFullscreen();
-    }
-  };
+  useImperativeHandle(ref, () => {
+    const animate = !matchMedia("(prefers-reduced-motion: reduce)").matches;
+    return {
+      zoomIn: () => instance?.map.zoomIn(),
+      zoomOut: () => instance?.map.zoomOut(),
+      goTo: (center, zoom) => instance?.map.flyTo(center, zoom, { animate, duration: 1 }),
+      focusFlight(flight, panelInsets) {
+        if (!instance) return;
+        const { map, aircraft } = instance;
+        const [lat, lon] = aircraft.positionOf(flight);
+        const zoom = Math.max(map.getZoom(), 7);
+        const center = insetCenter(map, [lat, nearestCopy(map, lon)], zoom, panelInsets);
+        map.flyTo(center, zoom, { animate, duration: 0.9 });
+      },
+    };
+  }, [instance]);
 
   return (
-    <div className="relative flex-1 w-full h-full overflow-hidden">
-      <div ref={mapContainerRef} className="absolute inset-0 h-full w-full z-0" />
-
-      {showWeatherOverlay && (
-        <div className="pointer-events-none absolute inset-0 z-10 bg-radial from-emerald-500/10 via-blue-500/10 to-transparent mix-blend-screen opacity-70" />
-      )}
-
-      <div className="absolute right-4 top-4 z-20 flex flex-col gap-1.5">
-        <div className="flex flex-col rounded-lg border border-neutral-800 bg-[#181b1fe6] shadow-xl backdrop-blur-md overflow-hidden">
-          <button
-            onClick={handleZoomIn}
-            title="Zoom In"
-            className="flex h-9 w-9 items-center justify-center text-lg font-bold text-slate-200 hover:bg-neutral-700/80 hover:text-[#f7ce00] transition border-b border-neutral-800"
-          >
-            +
-          </button>
-          <button
-            onClick={handleZoomOut}
-            title="Zoom Out"
-            className="flex h-9 w-9 items-center justify-center text-lg font-bold text-slate-200 hover:bg-neutral-700/80 hover:text-[#f7ce00] transition"
-          >
-            −
-          </button>
-        </div>
-
-        <button
-          onClick={handleToggleFullscreen}
-          title="Toggle Fullscreen"
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-800 bg-[#181b1fe6] text-slate-200 shadow-xl backdrop-blur-md hover:bg-neutral-700/80 hover:text-[#f7ce00] transition"
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-5h-4m4 0v4m0-4l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-          </svg>
-        </button>
-
-        <button
-          onClick={handleResetLocation}
-          title="Recenter Map"
-          className="flex h-9 w-9 items-center justify-center rounded-lg border border-neutral-800 bg-[#181b1fe6] text-slate-200 shadow-xl backdrop-blur-md hover:bg-neutral-700/80 hover:text-[#f7ce00] transition"
-        >
-          <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 2v2m0 16v2M2 12h2m16 0h2m-6 0a4 4 0 11-8 0 4 4 0 018 0z" />
-          </svg>
-        </button>
-      </div>
+    <div className="absolute inset-0 isolate overflow-hidden">
+      <div ref={containerRef} className="absolute inset-0" />
+      <canvas
+        ref={canvasRef}
+        aria-hidden="true"
+        className="pointer-events-none absolute left-0 top-0 z-[450] origin-top-left"
+      />
     </div>
   );
 }
