@@ -296,7 +296,7 @@ function Notice({
       <div role="alert" className="panel pointer-events-auto mx-auto max-w-sm px-4 py-3 text-sm md:mt-12">
         <p className="font-bold">Live flights could not be loaded</p>
         <p className="mt-0.5 text-muted">The data source isn’t answering. Trying again automatically.</p>
-        <button type="button" onClick={onRetry} className="mt-2 font-bold text-accent hover:underline">
+        <button type="button" onClick={onRetry} className="mt-2 font-bold underline underline-offset-2 hover:no-underline">
           Try now
         </button>
       </div>

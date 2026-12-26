@@ -10,15 +10,16 @@ import type { Flight, MapType, Settings } from "./types";
 const ESRI = "https://server.arcgisonline.com/ArcGIS/rest/services";
 const ESRI_CREDIT = 'Map &copy; <a href="https://www.esri.com">Esri</a>';
 
-const BASE_LAYERS: Record<MapType, { base: string; labels: string; nativeZoom: number }> = {
+const BASE_LAYERS: Record<MapType, { base: string; labels: string | null; nativeZoom: number }> = {
   dark: {
     base: `${ESRI}/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
     labels: `${ESRI}/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
     nativeZoom: 16,
   },
   light: {
-    base: `${ESRI}/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}`,
-    labels: `${ESRI}/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}`,
+    // Place names are part of this one.
+    base: `${ESRI}/World_Topo_Map/MapServer/tile/{z}/{y}/{x}`,
+    labels: null,
     nativeZoom: 16,
   },
   satellite: {
@@ -183,7 +184,7 @@ export default function FlightMap({
     const options = { maxZoom: 16, maxNativeZoom: nativeZoom, attribution: ESRI_CREDIT };
     const layers = [
       L.tileLayer(base, { ...options, zIndex: 1 }).addTo(instance.map),
-      L.tileLayer(labels, { ...options, zIndex: 2 }).addTo(instance.map),
+      ...(labels ? [L.tileLayer(labels, { ...options, zIndex: 2 }).addTo(instance.map)] : []),
     ];
     return () => layers.forEach((layer) => layer.remove());
   }, [instance, mapType]);
@@ -287,7 +288,7 @@ export default function FlightMap({
   }, [instance]);
 
   return (
-    <div data-tiles={mapType} className="absolute inset-0 isolate overflow-hidden">
+    <div className="absolute inset-0 isolate overflow-hidden">
       <div ref={containerRef} className="absolute! inset-0" />
       <canvas
         ref={canvasRef}

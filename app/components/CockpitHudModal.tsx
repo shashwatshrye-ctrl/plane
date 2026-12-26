@@ -36,7 +36,7 @@ export default function CockpitHudModal({ flight, settings, onClose }: CockpitHu
       onCancel={onClose}
       onClick={(event) => event.target === event.currentTarget && onClose()}
       aria-label={`Cockpit view of ${flight.callsign}`}
-      className="panel m-auto w-[min(56rem,calc(100vw-1.5rem))] overflow-hidden p-0 backdrop:bg-[#0a1320]/60"
+      className="panel m-auto w-[min(56rem,calc(100vw-1.5rem))] overflow-hidden p-0 backdrop:bg-[#161616]/60"
     >
       <div className="flex items-center justify-between gap-4 border-b border-line px-4 py-2.5">
         <h2 className="font-bold">
@@ -48,7 +48,7 @@ export default function CockpitHudModal({ flight, settings, onClose }: CockpitHu
         </button>
       </div>
 
-      <svg viewBox="0 0 800 460" className="block w-full select-none font-mono" role="img" aria-label="Flight display">
+      <svg viewBox="0 0 800 460" className="block w-full select-none tabular-nums" role="img" aria-label="Flight display">
         <defs>
           <clipPath id="hud-ladder"><rect x="210" y="70" width="380" height="340" /></clipPath>
           <clipPath id="hud-heading"><rect x="210" y="0" width="380" height="52" /></clipPath>
@@ -78,7 +78,7 @@ export default function CockpitHudModal({ flight, settings, onClose }: CockpitHu
           <circle cx="400" cy="230" r="3" fill="#f7ce00" />
         </g>
 
-        <rect x="210" y="0" width="380" height="52" fill="#0a1320" fillOpacity="0.85" />
+        <rect x="210" y="0" width="380" height="52" fill="#161616" fillOpacity="0.85" />
         <g clipPath="url(#hud-heading)" fill="#f1f4f7" fontSize="14" textAnchor="middle">
           {Array.from({ length: 13 }, (_, index) => {
             const mark = (Math.round(heading / 10) + index - 6) * 10;
@@ -94,7 +94,7 @@ export default function CockpitHudModal({ flight, settings, onClose }: CockpitHu
             );
           })}
         </g>
-        <rect x="362" y="8" width="76" height="34" rx="4" fill="#0a1320" stroke="#f7ce00" strokeWidth="2" />
+        <rect x="362" y="8" width="76" height="34" rx="4" fill="#161616" stroke="#f7ce00" strokeWidth="2" />
         <text x="400" y="32" fill="#f1f4f7" fontSize="20" textAnchor="middle">
           {flight.heading === null ? "—" : `${String(flight.heading).padStart(3, "0")}°`}
         </text>
@@ -102,7 +102,7 @@ export default function CockpitHudModal({ flight, settings, onClose }: CockpitHu
         <Tape x={0} value={speed} step={20} unit={speedUnit} side="left" />
         <Tape x={670} value={altitude} step={altitudeUnit === "m" ? 100 : 200} unit={altitudeUnit} side="right" />
 
-        <rect x="290" y="418" width="220" height="32" rx="4" fill="#0a1320" fillOpacity="0.85" />
+        <rect x="290" y="418" width="220" height="32" rx="4" fill="#161616" fillOpacity="0.85" />
         <text x="400" y="440" fill="#f1f4f7" fontSize="16" textAnchor="middle">
           {flight.onGround ? "On ground" : formatVerticalRate(flight.verticalRateFpm, altitudeUnit)}
         </text>
@@ -137,7 +137,7 @@ function Tape({
   const anchor = side === "left" ? "end" : "start";
   return (
     <g fontSize="15" fill="#f1f4f7">
-      <rect x={x} y="0" width="130" height="460" fill="#0a1320" fillOpacity="0.85" />
+      <rect x={x} y="0" width="130" height="460" fill="#161616" fillOpacity="0.85" />
       {value !== null &&
         Array.from({ length: 11 }, (_, index) => {
           const mark = (base + index - 5) * step;
@@ -150,9 +150,9 @@ function Tape({
             </g>
           );
         })}
-      <rect x={x + 6} y="208" width="118" height="44" rx="4" fill="#0a1320" stroke="#f7ce00" strokeWidth="2" />
+      <rect x={x + 6} y="208" width="118" height="44" rx="4" fill="#161616" stroke="#f7ce00" strokeWidth="2" />
       <text x={x + 65} y="238" fontSize="24" textAnchor="middle">{value === null ? "—" : formatCount(value)}</text>
-      <rect x={x} y="0" width="130" height="30" fill="#0a1320" />
+      <rect x={x} y="0" width="130" height="30" fill="#161616" />
       <text x={x + 65} y="20" fontSize="13" fill="#a3adb8" textAnchor="middle">
         {side === "left" ? "Speed" : "Altitude"} {unit}
       </text>

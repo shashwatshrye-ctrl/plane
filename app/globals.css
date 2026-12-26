@@ -1,52 +1,47 @@
 @import "tailwindcss";
 
 /*
- * Two themes taken from aeronautical charts: ink on pale chart blue by day,
- * the same chart under a dimmed lamp by night. Magenta is what charts use for
- * a course line, so here it always means "selected" or "switched on".
+ * Colours borrowed from airport signs: black on yellow marks where you are,
+ * everything else is plain. Yellow is only ever a background, never text.
  */
 :root,
 [data-theme="day"] {
-  --surface: #f8fafb;
-  --sunk: #e9eff3;
-  --line: #c3cfd9;
-  --ink: #12233d;
-  --muted: #50607a;
-  --accent: #b3125f;
-  --accent-ink: #ffffff;
-  --sky: #2f6599;
-  --danger: #b83608;
-  --good: #1f7a4d;
-  --sea: #cbd9e4;
+  --surface: #ffffff;
+  --sunk: #f1f1ee;
+  --line: #d5d5d0;
+  --ink: #161616;
+  --muted: #5b5b56;
+  --accent: #ffd100;
+  --accent-ink: #161616;
+  --danger: #c8102e;
+  --good: #16803c;
+  --sea: #d9eefa;
   color-scheme: light;
 }
 
 [data-theme="night"] {
-  --surface: #0e1826;
-  --sunk: #192739;
-  --line: #2d3f57;
-  --ink: #e6edf5;
-  --muted: #9cafc6;
-  --accent: #f56aa6;
-  --accent-ink: #25030f;
-  --sky: #93bbde;
-  --danger: #ff9066;
-  --good: #5fd19a;
-  --sea: #131f31;
+  --surface: #1c1c1b;
+  --sunk: #2b2b29;
+  --line: #41413d;
+  --ink: #f4f4f0;
+  --muted: #b3b2ab;
+  --danger: #ff7a6b;
+  --good: #63c983;
+  --sea: #1a1a1a;
   color-scheme: dark;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --surface: #0e1826;
-    --ink: #e6edf5;
-    --muted: #9cafc6;
+    --surface: #1c1c1b;
+    --ink: #f4f4f0;
+    --muted: #b3b2ab;
   }
 }
 
 @theme inline {
-  --font-sans: var(--font-b612), system-ui, sans-serif;
-  --font-mono: var(--font-b612-mono), ui-monospace, monospace;
+  --font-sans: var(--font-source-sans), system-ui, sans-serif;
+  --font-weight-bold: 650;
   --color-surface: var(--surface);
   --color-sunk: var(--sunk);
   --color-line: var(--line);
@@ -54,12 +49,16 @@
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-ink: var(--accent-ink);
-  --color-sky: var(--sky);
   --color-danger: var(--danger);
   --color-good: var(--good);
 }
 
 @layer base {
+  /* Source Sans runs small for its size. */
+  html {
+    font-size: 106.25%;
+  }
+
   html,
   body {
     height: 100%;
@@ -75,7 +74,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--ink);
     outline-offset: 2px;
   }
 
@@ -87,14 +86,14 @@
 
 @utility panel {
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 2px;
   background-color: var(--surface);
   color: var(--ink);
 }
 
 @utility field {
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 2px;
   background-color: var(--sunk);
   color: var(--ink);
 }
@@ -102,26 +101,6 @@
 .leaflet-container {
   background-color: var(--sea);
   font-family: inherit;
-}
-
-/* Tints Esri's neutral grey tiles towards chart blue. */
-[data-tiles="light"] .leaflet-tile-pane {
-  filter: sepia(0.22) hue-rotate(172deg) saturate(1.25) brightness(0.97) contrast(1.06);
-}
-
-[data-tiles="dark"] .leaflet-tile-pane {
-  filter: brightness(0.8);
-}
-
-/* The dark tiles are almost black, which a filter cannot tint; add blue instead. */
-[data-tiles="dark"] .leaflet-container::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  z-index: 401;
-  background: #04101f;
-  mix-blend-mode: screen;
-  pointer-events: none;
 }
 
 .leaflet-container .leaflet-control-attribution {

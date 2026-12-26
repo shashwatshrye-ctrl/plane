@@ -9,7 +9,7 @@ Live site: [planetrackig.vercel.app](https://planetrackig.vercel.app/)
 - Shows every aircraft in the live feed on one canvas map, moving smoothly between position reports
 - Search by callsign, ICAO address, registration or country (press `/`)
 - Flight deck: the flight drawn from the side between its two airports, with photo, aircraft type, live readings, follow mode and a cockpit view
-- A list of the flights in view, and a traffic summary by altitude and country
+- A sortable list of the flights in view with aircraft type and registration, and a traffic summary by altitude and country
 - Filters for altitude, speed, country of registration, ground traffic and emergency squawks
 - Rain radar, day, night and satellite themes, and a choice of units
 - Shareable links to a single aircraft (`/?flight=<icao address>`)

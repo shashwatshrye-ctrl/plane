@@ -185,11 +185,11 @@ export default function VerticalProfile({
           </div>
         )}
         <div
-          className="pointer-events-none absolute bottom-0 border-l border-accent"
+          className="pointer-events-none absolute bottom-0 border-l border-ink"
           style={{ left: `${now.x / 10}%`, top: `${now.y}%` }}
         >
-          <span className="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 text-accent">
-            <PlaneIcon heading={90} className="size-6" />
+          <span className="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full bg-accent p-1 text-accent-ink">
+            <PlaneIcon heading={90} className="size-5" />
           </span>
         </div>
       </div>
@@ -226,7 +226,7 @@ function Endpoint({
 }) {
   return (
     <span title={name} className={`flex min-w-0 items-baseline gap-2 ${end ? "flex-row-reverse" : ""}`}>
-      <strong className="font-mono text-base leading-none">{code}</strong>
+      <strong className="text-base leading-none">{code}</strong>
       <span className="truncate text-muted">{city}</span>
     </span>
   );

@@ -264,7 +264,7 @@ function FilterMenu({
           type="button"
           disabled={activeFilterCount === 0}
           onClick={() => onFiltersChange(DEFAULT_FILTERS)}
-          className="font-bold text-accent hover:underline disabled:text-muted disabled:no-underline"
+          className="font-bold underline underline-offset-2 hover:no-underline disabled:text-muted disabled:no-underline"
         >
           Clear filters
         </button>

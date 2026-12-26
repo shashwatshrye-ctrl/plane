@@ -3,37 +3,37 @@ import type { MapType } from "../components/types";
 export const ALTITUDE_BANDS = [0, 10_000, 20_000, 30_000, 40_000];
 
 export interface MapPalette {
-  /** One blue ramp, low to high, always moving away from the map's own tone. */
+  /** One warm ramp, low to high, always moving away from the map's own tone. */
   altitude: string[];
   plain: string;
   ground: string;
-  selected: string;
   emergency: string;
   outline: string;
   label: string;
   halo: string;
 }
 
+/** Selection looks the same on every map: a black plane on a yellow sign. */
+export const SELECTED = { sign: "#ffd100", ink: "#161616" };
+
 const DAY: MapPalette = {
-  altitude: ["#6f9cc2", "#4a82b2", "#2f6599", "#1b477a", "#0d2a52"],
-  plain: "#1b477a",
-  ground: "#8a94a0",
-  selected: "#c4146a",
-  emergency: "#d9480f",
+  altitude: ["#d9822b", "#c05f1a", "#9a4214", "#6d2a10", "#3b1408"],
+  plain: "#6d2a10",
+  ground: "#85857f",
+  emergency: "#c8102e",
   outline: "#ffffff",
-  label: "#12233d",
+  label: "#161616",
   halo: "rgba(255, 255, 255, 0.9)",
 };
 
 const NIGHT: MapPalette = {
-  altitude: ["#4d7ba8", "#6b9bc6", "#93bbde", "#bfdaf0", "#f2f8fd"],
-  plain: "#bfdaf0",
-  ground: "#76869a",
-  selected: "#f56aa6",
-  emergency: "#ff8a4c",
-  outline: "#0a1320",
-  label: "#e6edf5",
-  halo: "rgba(10, 19, 32, 0.9)",
+  altitude: ["#8f5a2a", "#bb7a34", "#dd9f50", "#f0c98a", "#fff3dc"],
+  plain: "#f0c98a",
+  ground: "#85857f",
+  emergency: "#ff5a48",
+  outline: "#161616",
+  label: "#f4f4f0",
+  halo: "rgba(22, 22, 22, 0.9)",
 };
 
 /** Satellite imagery is dark enough overall to share the night colours. */

@@ -1,19 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { B612, B612_Mono } from "next/font/google";
+import { Source_Sans_3 } from "next/font/google";
 import "leaflet/dist/leaflet.css";
 import "./globals.css";
 
-// Commissioned by Airbus for reading on cockpit screens.
-const b612 = B612({
-  variable: "--font-b612",
-  weight: ["400", "700"],
-  subsets: ["latin"],
-});
-
-const b612Mono = B612_Mono({
-  variable: "--font-b612-mono",
-  weight: ["400", "700"],
-  subsets: ["latin"],
+const sourceSans = Source_Sans_3({
+  variable: "--font-source-sans",
+  subsets: ["latin", "latin-ext"],
 });
 
 export const metadata: Metadata = {
@@ -23,10 +15,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#f8fafb" },
-    { media: "(prefers-color-scheme: dark)", color: "#0e1826" },
-  ],
+  themeColor: "#ffd100",
   viewportFit: "cover",
 };
 
@@ -36,7 +25,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${b612.variable} ${b612Mono.variable}`}>
+    <html lang="en" className={sourceSans.variable}>
       <body className="font-sans antialiased">{children}</body>
     </html>
   );

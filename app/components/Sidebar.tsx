@@ -82,13 +82,13 @@ export default function Sidebar(props: SidebarProps) {
 
   return (
     <div className="z-20 flex shrink-0 flex-col border-line bg-surface max-md:border-b md:w-88 xl:w-104 md:border-r">
-      <header className="flex items-center gap-3 p-3 md:block md:p-4">
-        <div className="flex items-center justify-between md:mb-4">
+      <header className="flex items-center gap-3 pr-3 md:block md:p-4 md:pt-0">
+        <div className="flex items-center justify-between bg-accent text-accent-ink max-md:self-stretch md:-mx-4 md:mb-4 md:px-4 md:py-3">
           <button
             type="button"
             onClick={props.onHome}
             aria-label="Plane Tracker, back to the world view"
-            className="flex items-center gap-2 text-lg font-bold"
+            className="flex items-center gap-2 text-xl font-bold leading-none max-md:size-16 max-md:justify-center"
           >
             <PlaneIcon className="size-6 md:hidden" heading={45} />
             <span className="max-md:hidden">Plane Tracker</span>
@@ -130,7 +130,7 @@ export default function Sidebar(props: SidebarProps) {
               <Icon name="close" />
             </button>
           ) : (
-            <kbd className="pointer-events-none absolute right-2.5 top-2.5 hidden border border-line px-1.5 font-mono text-xs text-muted md:block">
+            <kbd className="pointer-events-none absolute right-2.5 top-2.5 hidden border border-line px-1.5 text-xs text-muted md:block">
               /
             </kbd>
           )}
@@ -224,7 +224,7 @@ function useNow() {
 
 function Clock() {
   return (
-    <time className="hidden text-sm tabular-nums text-muted md:block">
+    <time className="hidden text-sm tabular-nums md:block">
       {new Date(useNow()).toISOString().slice(11, 19)} UTC
     </time>
   );

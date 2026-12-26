@@ -1,6 +1,6 @@
 import type { Map as LeafletMap, ZoomAnimEvent } from "leaflet";
 import { emergencyLabel } from "../lib/aircraft";
-import { altitudeColor, mapPalette, type MapPalette } from "../lib/altitudeScale";
+import { altitudeColor, mapPalette, SELECTED, type MapPalette } from "../lib/altitudeScale";
 import { deadReckon, unwrapLine, type LatLng } from "../lib/geo";
 import type { Flight } from "./types";
 
@@ -93,7 +93,7 @@ export class AircraftCanvas {
     this.map = map;
     this.canvas = canvas;
     this.context = canvas.getContext("2d")!;
-    this.font = `700 11px ${getComputedStyle(canvas).fontFamily}`;
+    this.font = `600 13px ${getComputedStyle(canvas).fontFamily}`;
     map.on("move viewreset resize", this.invalidate);
     map.on("zoomanim", this.handleZoomAnimation);
     map.on("zoomend", this.handleZoomEnd);
@@ -302,7 +302,7 @@ export class AircraftCanvas {
       const isSelected = flight.id === selectedId;
       const emergency = emergencyLabel(flight.squawk) !== null;
       const color = isSelected
-        ? palette.selected
+        ? SELECTED.ink
         : emergency
           ? palette.emergency
           : altitudeColor(flight.altitudeFt, palette);
@@ -313,8 +313,17 @@ export class AircraftCanvas {
         ctx.lineWidth = 2;
         ctx.stroke();
       }
-      this.drawIcon(flight, x, y, size * (isSelected ? 1.5 : 1.3), color);
-      this.drawText(flight.callsign, x, y + size * 0.75 + 13);
+      if (isSelected) {
+        ctx.beginPath();
+        ctx.arc(x, y, size, 0, Math.PI * 2);
+        ctx.fillStyle = SELECTED.sign;
+        ctx.fill();
+        ctx.strokeStyle = SELECTED.ink;
+        ctx.lineWidth = 1.5;
+        ctx.stroke();
+      }
+      this.drawIcon(flight, x, y, size * (isSelected ? 1.4 : 1.3), color, isSelected);
+      this.drawText(flight.callsign, x, y + size + 14);
     }
     if (selectedPosition) this.selectedMoved?.(selectedPosition);
   }
@@ -326,7 +335,6 @@ export class AircraftCanvas {
     shift: number,
   ) {
     const { context: ctx } = this;
-    const { palette } = this.options;
     const stroke = (points: LatLng[], dash: number[]) => {
       if (points.length < 2) return;
       ctx.beginPath();
@@ -338,28 +346,28 @@ export class AircraftCanvas {
       ctx.lineJoin = "round";
       ctx.setLineDash(dash);
       // A casing keeps the line readable over busy imagery.
-      ctx.strokeStyle = palette.halo;
-      ctx.lineWidth = 5;
+      ctx.strokeStyle = SELECTED.ink;
+      ctx.lineWidth = 5.5;
       ctx.stroke();
-      ctx.strokeStyle = palette.selected;
-      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = SELECTED.sign;
+      ctx.lineWidth = 3;
       ctx.stroke();
       ctx.setLineDash([]);
     };
     // Anchor both halves on the aircraft so they meet at any longitude.
     const flown = unwrapLine([position, ...overlay.flown.toReversed()]);
     const ahead = unwrapLine([position, ...overlay.ahead]);
-    stroke(ahead, [2, 7]);
+    stroke(ahead, [8, 6]);
     stroke(flown, []);
     ctx.font = this.font;
     for (const airport of overlay.airports) {
       const [, anchored] = unwrapLine([position, airport.position]);
       const { x, y } = project(anchored);
-      ctx.fillStyle = palette.outline;
-      ctx.strokeStyle = palette.selected;
-      ctx.lineWidth = 2;
+      ctx.fillStyle = SELECTED.sign;
+      ctx.strokeStyle = SELECTED.ink;
+      ctx.lineWidth = 1.5;
       ctx.beginPath();
-      ctx.arc(x + shift, y, 4, 0, Math.PI * 2);
+      ctx.arc(x + shift, y, 5, 0, Math.PI * 2);
       ctx.fill();
       ctx.stroke();
       this.drawText(airport.label, x + shift, y + 18);
@@ -378,14 +386,14 @@ export class AircraftCanvas {
     ctx.fillText(text, x, y);
   }
 
-  private drawIcon(flight: Flight, x: number, y: number, size: number, color: string) {
+  private drawIcon(flight: Flight, x: number, y: number, size: number, color: string, plain = false) {
     const isVehicle = flight.category >= 16;
     const kind = isVehicle || (flight.onGround && flight.heading == null)
       ? "ground"
       : flight.category === 8
         ? "helicopter"
         : "plane";
-    const sprite = this.sprite(kind, size, color);
+    const sprite = this.sprite(kind, size, color, plain);
     const { context: ctx } = this;
     ctx.save();
     ctx.translate(x, y);
@@ -394,8 +402,8 @@ export class AircraftCanvas {
     ctx.restore();
   }
 
-  private sprite(kind: "plane" | "helicopter" | "ground", size: number, color: string) {
-    const { outline } = this.options.palette;
+  private sprite(kind: "plane" | "helicopter" | "ground", size: number, color: string, plain: boolean) {
+    const outline = plain ? "transparent" : this.options.palette.outline;
     const key = `${kind}|${size}|${color}|${outline}`;
     let sprite = this.sprites.get(key);
     if (!sprite) {

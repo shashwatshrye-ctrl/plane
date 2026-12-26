@@ -64,7 +64,7 @@ export default function FlightDeck({
     <div className="flex min-h-0 flex-1 flex-col">
       <header className="flex shrink-0 items-center gap-x-4 border-b border-line pl-4 max-md:flex-wrap">
         <h2 className="flex min-w-0 flex-1 items-baseline gap-2 py-2">
-          <span className="font-mono text-xl font-bold">{flight.callsign}</span>
+          <span className="text-xl font-bold">{flight.callsign}</span>
           <span className="truncate text-sm text-muted">
             {[
               operator ?? (loading ? "Looking up aircraft…" : null),
@@ -112,7 +112,7 @@ export default function FlightDeck({
               Left the live feed: landed, or out of coverage. These are its last known values.
             </p>
           )}
-          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:flex sm:flex-wrap sm:gap-x-5">
+          <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:flex sm:flex-wrap sm:gap-x-4">
             <Reading label="Altitude" value={flight.onGround ? "On ground" : formatAltitude(flight.altitudeFt, altitudeUnit)} />
             <Reading label="Speed" value={formatSpeed(flight.speedKts, speedUnit)} />
             <Reading label="Climb" value={flight.onGround ? "—" : formatVerticalRate(flight.verticalRateFpm, altitudeUnit)} />
@@ -127,7 +127,7 @@ export default function FlightDeck({
           </div>
         </div>
 
-        <dl className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1.5 px-4 py-3 text-xs max-xl:border-t max-xl:border-line xl:w-72 xl:overflow-y-auto xl:border-l xl:border-line">
+        <dl className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] content-start gap-x-4 gap-y-1.5 px-4 py-3 text-xs max-xl:border-t max-xl:border-line xl:w-64 xl:overflow-y-auto xl:border-l xl:border-line">
           {facts.map(([label, value]) =>
             value ? (
               <div key={label} className="contents">
@@ -165,7 +165,7 @@ function Action({
       type="button"
       onClick={onClick}
       aria-pressed={pressed}
-      className="h-11 px-3 text-sm -outline-offset-2 hover:bg-sunk aria-pressed:font-bold aria-pressed:text-accent"
+      className="h-11 px-3 text-sm -outline-offset-2 hover:bg-sunk aria-pressed:bg-accent aria-pressed:font-bold aria-pressed:text-accent-ink"
     >
       {children}
     </button>
@@ -198,7 +198,7 @@ function Photo({ url, alt }: { url: string; alt: string }) {
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
-    <figure className="relative shrink-0 bg-sunk max-xl:order-last max-xl:h-52 xl:w-72">
+    <figure className="relative shrink-0 bg-sunk max-xl:order-last max-xl:h-52 xl:w-58">
       <Image
         src={url}
         alt={alt}
@@ -224,7 +224,7 @@ export function MissingFlight({ id, onClose }: { id: string; onClose: () => void
         {id.toUpperCase()} is not being tracked right now. It may have landed or be out of coverage.
         If it shows up again, its details will appear here.
       </p>
-      <button type="button" onClick={onClose} className="mt-3 font-bold text-accent hover:underline">
+      <button type="button" onClick={onClose} className="mt-3 font-bold underline underline-offset-2 hover:no-underline">
         Back to the map
       </button>
     </div>

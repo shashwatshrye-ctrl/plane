@@ -14,8 +14,8 @@ const SORTS = {
   callsign: { label: "Flight", compare: (a: Flight, b: Flight) => a.callsign.localeCompare(b.callsign) },
   aircraft: {
     label: "Aircraft",
-    // "~" sorts unknown types after every real one.
-    compare: (a: Flight, b: Flight) => (a.typeCode ?? "~").localeCompare(b.typeCode ?? "~"),
+    // "zzzz" sorts unknown types after every real one.
+    compare: (a: Flight, b: Flight) => (a.typeCode ?? "zzzz").localeCompare(b.typeCode ?? "zzzz"),
   },
   altitude: { label: "Altitude", compare: (a: Flight, b: Flight) => (b.altitudeFt ?? -1) - (a.altitudeFt ?? -1) },
   speed: { label: "Speed", compare: (a: Flight, b: Flight) => (b.speedKts ?? -1) - (a.speedKts ?? -1) },
@@ -47,24 +47,24 @@ export function FlightRow({
     <button
       type="button"
       {...button}
-      className={`group ${COLUMNS} w-full items-center py-1.5 text-left text-sm -outline-offset-2 hover:bg-sunk aria-[current=true]:bg-sunk ${
+      className={`group ${COLUMNS} w-full items-center py-1.5 text-left text-sm -outline-offset-2 hover:bg-sunk aria-[current=true]:bg-accent aria-[current=true]:text-accent-ink ${
         highlighted ? "bg-sunk" : ""
       }`}
     >
-      <span style={{ color }}>
-        <PlaneIcon heading={flight.heading ?? 0} className="size-4.5 group-aria-[current=true]:text-accent" />
+      <span style={{ color }} className="group-aria-[current=true]:text-accent-ink!">
+        <PlaneIcon heading={flight.heading ?? 0} className="size-4.5" />
       </span>
       <span className="min-w-0">
-        <span className="block truncate font-mono font-bold group-aria-[current=true]:text-accent">
+        <span className="block truncate font-bold">
           {flight.callsign}
         </span>
-        <span className={`block truncate text-xs ${emergency ? "font-bold text-danger" : "text-muted"}`}>
+        <span className={`block truncate text-xs ${emergency ? "font-bold text-danger" : "text-muted"} group-aria-[current=true]:text-accent-ink`}>
           {emergency ?? flight.country ?? "Unknown country"}
         </span>
       </span>
       <span className="min-w-0">
         <span className="block truncate">{flight.typeCode ?? categoryName(flight.category) ?? "—"}</span>
-        <span className="block truncate text-xs text-muted">{flight.registration}</span>
+        <span className="block truncate text-xs text-muted group-aria-[current=true]:text-accent-ink">{flight.registration}</span>
       </span>
       <span className="whitespace-nowrap text-right tabular-nums">
         {Math.abs(rate) >= 300 && (
@@ -171,7 +171,7 @@ export function FlightsInView({
             : "No aircraft in this part of the map. Zoom out or move the map to find some."}
         </p>
         {filtersActive && (
-          <button type="button" onClick={onClearFilters} className="mt-3 font-bold text-accent hover:underline">
+          <button type="button" onClick={onClearFilters} className="mt-3 font-bold underline underline-offset-2 hover:no-underline">
             Clear filters
           </button>
         )}
@@ -265,7 +265,7 @@ export function TrafficSummary({
       />
       <BarList
         title="By country of registration"
-        rows={stats.countries.map(([label, total]) => ({ label, total, color: "var(--sky)" }))}
+        rows={stats.countries.map(([label, total]) => ({ label, total, color: "var(--muted)" }))}
       />
     </div>
   );
