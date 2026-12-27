@@ -68,5 +68,3 @@ export function useSelectedFlight(feed: LiveFeed) {
     setSelected,
   };
 }
-
-export type SelectedFlight = ReturnType<typeof useSelectedFlight>;

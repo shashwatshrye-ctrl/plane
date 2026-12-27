@@ -1,5 +1,3 @@
-export type FeedSource = "opensky" | "adsbfi";
-
 /**
  * Compact wire format for one aircraft, shared by every upstream feed:
  * [hex, callsign, country, lat, lon, altitudeFt, speedKts, track, verticalFpm,
