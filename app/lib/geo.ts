@@ -30,7 +30,7 @@ export function deadReckon(
   return [Math.max(-89.9, Math.min(89.9, nextLat)), wrapLongitude(nextLon)];
 }
 
-export function wrapLongitude(lon: number) {
+function wrapLongitude(lon: number) {
   return ((((lon + 180) % 360) + 360) % 360) - 180;
 }
 
@@ -73,7 +73,7 @@ export function fillGaps(points: LatLng[], longerThanKm = 300): LatLng[] {
   });
 }
 
-export interface RouteProgress {
+interface RouteProgress {
   flownKm: number;
   remainingKm: number;
   fraction: number;

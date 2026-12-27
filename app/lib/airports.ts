@@ -27,7 +27,7 @@ export function searchAirports(airports: Airport[], input: string, limit = 7) {
   return groups.flat().slice(0, limit);
 }
 
-export interface RoutedFlight {
+interface RoutedFlight {
   flight: Flight;
   origin: Airport;
   destination: Airport;
