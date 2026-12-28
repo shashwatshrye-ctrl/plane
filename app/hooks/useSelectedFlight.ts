@@ -45,7 +45,7 @@ export function useSelectedFlight(feed: LiveFeed) {
     [details, flight],
   );
   const overlay = useMemo(
-    () => (flight ? routeOverlay(flight, route, track) : null),
+    () => (flight ? routeOverlay(route, track) : null),
     [flight, route, track],
   );
 

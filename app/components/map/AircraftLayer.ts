@@ -1,7 +1,7 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MapLibreMap } from "maplibre-gl";
 import { emergencyLabel } from "../../lib/aircraft";
 import { altitudeColor, PALETTE } from "../../lib/altitudeScale";
-import { distanceKm, flightPathAngle, type LatLng } from "../../lib/geo";
+import { flightPathAngle, greatCircle, type LatLng } from "../../lib/geo";
 import type { RouteOverlay } from "../../lib/routeOverlay";
 import type { Flight } from "../../lib/types";
 import { drawLabels } from "./aircraftLabels";
@@ -345,14 +345,9 @@ export class AircraftLayer implements CustomLayerInterface {
     // The straight drop to the ground shows where the plane is on the map.
     const ground = { position, altitudeFt: 0 };
     add(ground, { position, altitudeFt: altitude }, PALETTE.selected);
-    // The route ahead.
-    // It was planned from the last report, so points already passed are left out.
-    const planned = this.overlay?.ahead ?? [];
-    const destination = planned.at(-1);
-    const toGo = destination ? distanceKm(position, destination) : 0;
-    const ahead = destination
-      ? [position, ...planned.filter((point) => distanceKm(point, destination) < toGo)]
-      : [];
+    // The route ahead, from where the plane is now rather than its last report.
+    const destination = this.overlay?.destination;
+    const ahead = destination ? greatCircle(position, destination, 120) : [];
     for (const [from, to] of dashes(ahead, DASH_PX / view.worldSize)) {
       add({ position: from, altitudeFt: 0 }, { position: to, altitudeFt: 0 }, PALETTE.ahead);
     }
