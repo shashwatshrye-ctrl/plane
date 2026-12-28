@@ -18,7 +18,7 @@ export default function ColumnHeads({
     speed: settings.speedUnit,
   };
   return (
-    <div role="group" aria-label="Columns" className={`${COLUMNS} mx-2 border-b border-line pr-5 text-xs`}>
+    <div role="group" aria-label="Columns" className={`${COLUMNS} border-b border-line pr-7! text-xs`}>
       {(Object.keys(SORTS) as SortKey[]).map((key) => {
         const alphabetical = key === "callsign" || key === "aircraft";
         return (

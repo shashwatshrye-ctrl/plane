@@ -95,7 +95,7 @@ export default function FilterMenu({
           type="button"
           disabled={activeFilterCount === 0}
           onClick={() => onFiltersChange(DEFAULT_FILTERS)}
-          className="h-9 rounded-full bg-sunk px-4 enabled:hover:bg-line disabled:text-muted"
+          className="button"
         >
           Clear filters
         </button>

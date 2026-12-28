@@ -1,18 +1,20 @@
 # Plane Tracker
 
-A live air-traffic map built with Next.js, TypeScript, Leaflet and Tailwind CSS.
+A live air-traffic map built with Next.js, TypeScript, MapLibre GL and Tailwind CSS.
 
 Live site: [planetrackig.vercel.app](https://planetrackig.vercel.app/)
 
 ## What it does
 
-- Shows every aircraft in the live feed on one canvas map, moving smoothly between position reports
+- Shows every aircraft in the live feed as a small 3D model on a globe that flattens into a map as you zoom in. Planes sit above the ground by altitude, which is exaggerated so it can be seen
+- Tilts and turns: use the 3D button, or drag with the right mouse button (two fingers on a phone)
+- Draws the selected flight's track in the air at the altitudes it flew
 - Search by callsign, ICAO address, registration, aircraft type or country (press `/`)
 - Search by airport: everything flying between two airports, or from or to one
-- Flight card: route, progress and time to landing, with photo, altitude chart, aircraft details, follow mode and a cockpit view
+- Flight details: route, progress and time to landing, with photo, altitude chart, aircraft details, a camera that follows behind the plane and a cockpit view
 - A sortable list of the flights in view with aircraft type and registration, and a traffic summary by altitude and country
 - Filters for altitude, speed, country of registration, ground traffic and emergency squawks
-- Rain radar, day, night and satellite themes, and a choice of units
+- Rain radar, a dark or satellite map, and a choice of units
 - Shareable links to a single aircraft (`/?flight=<icao address>`)
 
 ## Where things are
@@ -22,7 +24,7 @@ Live site: [planetrackig.vercel.app](https://planetrackig.vercel.app/)
 - `app/components/search` flight search and airport search
 - `app/components/lists` flight list and traffic summary
 - `app/components/details` flight card, altitude chart and cockpit view
-- `app/components/map` the map, aircraft drawing, base layers and rain radar
+- `app/components/map` the map: `mapStyle.ts` is the look of the ground, `AircraftLayer.ts` draws the planes with WebGL, `planeModels.ts` builds their shapes
 - `app/components/tools` map buttons and their menus
 - `app/components/ui` icons, sliders, switches and bars used in several places
 - `app/hooks` live data, selection, filters and settings
@@ -55,7 +57,9 @@ OPENSKY_CLIENT_SECRET=your-client-secret
 | Routes, aircraft types and photos | [adsbdb](https://www.adsbdb.com) |
 | Routes for airport search | [Virtual Radar Server](https://github.com/vradarserver/standing-data), packed by adsb.lol |
 | Rain radar | [RainViewer](https://www.rainviewer.com) |
-| Map tiles | [Esri](https://www.esri.com) |
+| Map | [OpenFreeMap](https://openfreemap.org), from [OpenStreetMap](https://www.openstreetmap.org/copyright) data |
+| Hill shading | [Terrain Tiles on AWS](https://registry.opendata.aws/terrain-tiles/) |
+| Satellite pictures | [Esri](https://www.esri.com) |
 
 OpenSky sends the whole world in one answer. The server shares one snapshot between visitors for about 20 seconds, and for longer when the daily allowance runs low. Open tabs pause while hidden.
 

@@ -1,20 +1,26 @@
+import type { ReactNode } from "react";
 import { Icon, type IconName } from "../ui/Icon";
 
 export default function ToolButton({
   icon,
+  children,
   label,
   pressed,
   expanded,
   badge = 0,
+  className = "",
   onClick,
 }: {
-  icon: IconName;
+  icon?: IconName;
+  /** Drawn in place of an icon. */
+  children?: ReactNode;
   label: string;
   /** For on/off buttons. */
   pressed?: boolean;
   /** For buttons that open a menu. */
   expanded?: boolean;
   badge?: number;
+  className?: string;
   onClick: () => void;
 }) {
   return (
@@ -25,11 +31,11 @@ export default function ToolButton({
       title={label}
       aria-pressed={pressed}
       aria-expanded={expanded}
-      className="relative grid size-10 place-items-center rounded-2xl hover:bg-sunk aria-expanded:bg-sunk aria-pressed:bg-ink aria-pressed:text-surface"
+      className={`relative grid size-10 place-items-center text-muted -outline-offset-2 hover:bg-sunk hover:text-ink aria-expanded:bg-sunk aria-expanded:text-ink aria-pressed:text-accent ${className}`}
     >
-      <Icon name={icon} className="size-5" />
+      {icon ? <Icon name={icon} className="size-4.5" /> : children}
       {badge > 0 && (
-        <span aria-hidden="true" className="absolute right-0.5 top-0.5 grid size-4 place-items-center rounded-full bg-ink text-[10px] font-bold text-surface">
+        <span aria-hidden="true" className="absolute right-1 top-1 grid size-3.5 place-items-center rounded-sm bg-accent text-[9px] font-bold text-surface">
           {badge}
         </span>
       )}

@@ -35,7 +35,7 @@ export default function FeedStatus({
       onClick={onRefresh}
       disabled={refreshing}
       title={`${updated}. Click to refresh.`}
-      className="flex h-9 shrink-0 items-center gap-2 rounded-lg text-sm"
+      className="flex h-9 shrink-0 items-center gap-2 text-sm"
     >
       <span
         className={`size-2 rounded-full ${delayed ? "bg-danger" : "bg-good"} ${refreshing ? "animate-pulse" : ""}`}

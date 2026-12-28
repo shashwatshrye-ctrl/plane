@@ -6,7 +6,7 @@ import type { Settings } from "../lib/types";
 const STORAGE_KEY = "plane-tracker:settings";
 
 const defaults = (): Settings => ({
-  mapType: "light",
+  mapType: "dark",
   altitudeUnit: "ft",
   speedUnit: "kts",
   colorByAltitude: true,
@@ -14,7 +14,7 @@ const defaults = (): Settings => ({
 });
 
 const CHOICES = {
-  mapType: ["dark", "satellite", "light"],
+  mapType: ["dark", "satellite"],
   altitudeUnit: ["ft", "m"],
   speedUnit: ["kts", "km/h", "mph"],
   colorByAltitude: [true, false],

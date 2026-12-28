@@ -14,4 +14,4 @@ export const SORTS = {
 export type SortKey = keyof typeof SORTS;
 
 /** Shared by the headings and the rows, so they line up. */
-export const COLUMNS = "grid grid-cols-[1.25rem_minmax(0,1fr)_4rem_4rem_2.75rem] gap-x-2 px-3";
+export const COLUMNS = "grid grid-cols-[1.25rem_minmax(0,1fr)_4rem_4rem_2.75rem] gap-x-2 px-4";

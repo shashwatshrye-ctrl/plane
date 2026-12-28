@@ -57,7 +57,7 @@ async function getJson<T>(path: string, signal: AbortSignal): Promise<T> {
 /** Whatever is on screen first, then the rest from busiest to quietest. */
 function regionOrder(view: MapView | null) {
   const order = REGIONS.map((_, index) => index);
-  if (!view || view.zoom < 4) return order;
+  if (!view || view.zoom < 3) return order;
   const distance = (index: number) =>
     Math.min(...REGIONS[index].map((circle) => distanceKm(circle, [view.lat, view.lon])));
   const near = order.filter((index) => distance(index) < 1_500);

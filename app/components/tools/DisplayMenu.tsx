@@ -3,8 +3,7 @@ import Choice from "../ui/Choice";
 import Toggle from "../ui/Toggle";
 
 const MAP_TYPES: [MapType, string][] = [
-  ["light", "Day"],
-  ["dark", "Night"],
+  ["dark", "Dark"],
   ["satellite", "Satellite"],
 ];
 

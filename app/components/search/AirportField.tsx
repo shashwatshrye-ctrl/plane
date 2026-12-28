@@ -47,7 +47,7 @@ export default function AirportField({
 
   return (
     <div className="relative">
-      <label className="field flex h-11 items-center text-sm focus-within:outline-2 focus-within:outline-ink">
+      <label className="field flex h-11 items-center text-sm focus-within:outline-2 focus-within:outline-accent">
         <span className="w-14 shrink-0 pl-3 text-muted">{label}</span>
         <input
           type="text"

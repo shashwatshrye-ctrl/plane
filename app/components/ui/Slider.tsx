@@ -23,7 +23,7 @@ export default function Slider({
         {...range}
         aria-valuetext={shown}
         onChange={(event) => onChange(Number(event.target.value))}
-        className="block w-full cursor-pointer accent-ink"
+        className="block w-full cursor-pointer accent-accent"
       />
     </label>
   );

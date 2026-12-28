@@ -1,6 +1,6 @@
 import type { ComponentProps } from "react";
 import { categoryName, emergencyLabel } from "../../lib/aircraft";
-import { altitudeColor, mapPalette } from "../../lib/altitudeScale";
+import { altitudeColor, PALETTE } from "../../lib/altitudeScale";
 import { convertAltitude, convertSpeed, formatCount } from "../../lib/format";
 import type { Flight, Settings } from "../../lib/types";
 import { PlaneIcon } from "../ui/Icon";
@@ -21,22 +21,21 @@ export default function FlightRow({
   note?: string;
 } & ComponentProps<"button">) {
   const emergency = emergencyLabel(flight.squawk);
-  const palette = mapPalette(settings.mapType);
   const color = emergency
-    ? palette.emergency
+    ? PALETTE.emergency
     : flight.onGround
-      ? palette.ground
-      : altitudeColor(flight.altitudeFt, palette);
+      ? PALETTE.ground
+      : altitudeColor(flight.altitudeFt);
   const rate = flight.onGround ? 0 : (flight.verticalRateFpm ?? 0);
   return (
     <button
       type="button"
       {...button}
-      className={`group ${COLUMNS} w-full items-center rounded-xl py-2 text-left text-sm -outline-offset-2 hover:bg-sunk aria-[current=true]:bg-sunk ${
+      className={`group ${COLUMNS} w-full items-center border-b border-line py-2 text-left text-sm -outline-offset-2 hover:bg-sunk aria-[current=true]:bg-sunk ${
         highlighted ? "bg-sunk" : ""
       }`}
     >
-      <span style={{ color }} className="group-aria-[current=true]:text-accent!">
+      <span style={{ color }} className="group-aria-[current=true]:text-ink!">
         <PlaneIcon heading={flight.heading ?? 0} className="size-4.5" />
       </span>
       <span className="min-w-0">

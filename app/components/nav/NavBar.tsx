@@ -36,9 +36,9 @@ export default function NavBar({
         type="button"
         onClick={onHome}
         title="Back to the world map"
-        className="flex shrink-0 items-center gap-2 rounded-lg text-lg font-bold tracking-tight"
+        className="flex shrink-0 items-center gap-2.5 text-base font-bold"
       >
-        <PlaneIcon className="size-6 text-accent" heading={45} />
+        <PlaneIcon className="size-5 text-accent" heading={45} />
         <span className="max-md:sr-only">Plane Tracker</span>
       </button>
 
@@ -50,7 +50,7 @@ export default function NavBar({
             aria-expanded={view === id}
             aria-controls={VIEW_PANEL_ID}
             onClick={() => onViewChange(view === id ? null : id)}
-            className="relative px-3 text-sm text-muted -outline-offset-4 after:absolute after:inset-x-3 after:-bottom-px after:h-0.5 hover:text-ink aria-expanded:font-bold aria-expanded:text-ink aria-expanded:after:bg-accent"
+            className="relative px-3.5 text-sm text-muted -outline-offset-4 after:absolute after:inset-x-0 after:-bottom-px after:h-0.5 hover:text-ink aria-expanded:text-ink aria-expanded:after:bg-accent"
           >
             {label}
           </button>

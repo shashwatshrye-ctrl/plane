@@ -7,7 +7,7 @@ export default function AircraftPhoto({ url, alt }: { url: string; alt: string }
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
-    <figure className="relative h-40 bg-sunk">
+    <figure className="relative h-44 border-t border-line bg-sunk">
       <Image
         src={url}
         alt={alt}
@@ -17,7 +17,7 @@ export default function AircraftPhoto({ url, alt }: { url: string; alt: string }
         className="object-cover"
         onError={() => setFailed(true)}
       />
-      <figcaption className="absolute bottom-0 left-0 rounded-tr-lg bg-surface/85 px-2 py-0.5 text-[10px]">
+      <figcaption className="absolute bottom-0 left-0 bg-surface/85 px-2 py-0.5 text-[10px]">
         {new URL(url).hostname.replace(/^(www|image)\./, "")}
       </figcaption>
     </figure>

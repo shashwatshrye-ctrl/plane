@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useMemo, useState } from "react";
-import { ALTITUDE_BANDS, mapPalette } from "../../lib/altitudeScale";
+import { ALTITUDE_BANDS, PALETTE } from "../../lib/altitudeScale";
 import {
   convertAltitude,
   formatAltitude,
@@ -36,7 +36,6 @@ export default function VerticalProfile({
 }: VerticalProfileProps) {
   const { altitudeUnit } = settings;
   const tintId = useId();
-  const palette = mapPalette(settings.mapType);
   const [hovered, setHovered] = useState<number | null>(null);
 
   const chart = useMemo(() => {
@@ -108,7 +107,7 @@ export default function VerticalProfile({
         {[1, 0.5].map((share) => (
           <div
             key={share}
-            className="absolute inset-x-0 border-t border-dashed border-line"
+            className="absolute inset-x-0 border-t border-line"
             style={{ bottom: `${share * 100}%` }}
           >
             <span className="absolute right-full top-0 -translate-y-1/2 whitespace-nowrap pr-2 text-[11px] tabular-nums text-muted">
@@ -132,7 +131,7 @@ export default function VerticalProfile({
                     <stop
                       key={`${from}-${edge}`}
                       offset={Math.min(1, feet / top)}
-                      stopColor={palette.altitude[index]}
+                      stopColor={PALETTE.altitude[index]}
                     />
                   )),
                 )}
@@ -140,13 +139,13 @@ export default function VerticalProfile({
               <polygon
                 points={`${points[0].x},${HEIGHT} ${line} ${now.x},${HEIGHT}`}
                 fill={`url(#${tintId})`}
-                opacity={0.75}
+                opacity={0.55}
               />
               <polyline
                 points={line}
                 fill="none"
-                stroke="var(--accent)"
-                strokeWidth={2}
+                stroke="var(--ink)"
+                strokeWidth={1.5}
                 strokeLinejoin="round"
                 vectorEffect="non-scaling-stroke"
               />
@@ -168,7 +167,7 @@ export default function VerticalProfile({
           className="pointer-events-none absolute bottom-0"
           style={{ left: `${now.x / 10}%`, top: `${now.y}%` }}
         >
-          <span className="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full bg-surface p-0.5 text-accent">
+          <span className="absolute left-0 top-0 -translate-x-1/2 -translate-y-1/2 text-ink">
             <PlaneIcon heading={90} className="size-5" />
           </span>
         </div>

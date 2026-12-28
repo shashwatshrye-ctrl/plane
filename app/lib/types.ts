@@ -112,7 +112,7 @@ export interface FlightDetails {
   track: TrackPoint[];
 }
 
-export type MapType = "dark" | "satellite" | "light";
+export type MapType = "dark" | "satellite";
 export type AltitudeUnit = "ft" | "m";
 export type SpeedUnit = "kts" | "km/h" | "mph";
 

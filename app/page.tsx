@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 
-// Leaflet needs a real browser window, so the dashboard never renders on the server.
+// The 3D map needs a real browser window, so the dashboard never renders on the server.
 const FlightDashboard = dynamic(() => import("./flight-dashboard"), {
   ssr: false,
   loading: () => (

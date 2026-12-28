@@ -22,7 +22,7 @@ export default function BottomTabs({
           type="button"
           aria-current={view === id ? "page" : undefined}
           onClick={() => onViewChange(id)}
-          className="flex h-14 flex-1 flex-col items-center justify-center gap-1 text-xs text-muted -outline-offset-4 aria-[current=page]:font-bold aria-[current=page]:text-accent"
+          className="flex h-14 flex-1 flex-col items-center justify-center gap-1 text-xs text-muted -outline-offset-4 aria-[current=page]:text-accent"
         >
           <Icon name={icon} className="size-5" />
           {label}

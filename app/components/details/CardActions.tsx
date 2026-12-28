@@ -18,7 +18,7 @@ export default function CardActions({
   onOpenCockpit,
 }: CardActionsProps) {
   return (
-    <div className="mt-4 flex gap-1.5">
+    <div className="grid shrink-0 grid-cols-4 gap-2 p-4">
       <Action onClick={onToggleFollow} pressed={isFollowing}>
         {isFollowing ? "Following" : "Follow"}
       </Action>
@@ -43,7 +43,7 @@ function Action({
       type="button"
       onClick={onClick}
       aria-pressed={pressed}
-      className="h-9 flex-auto whitespace-nowrap rounded-full bg-sunk px-2.5 text-sm hover:bg-line aria-pressed:bg-ink aria-pressed:text-surface"
+      className="button px-0! aria-pressed:border-accent aria-pressed:text-accent"
     >
       {children}
     </button>
@@ -58,9 +58,9 @@ function CopyLink({ flightId }: { flightId: string }) {
     url.search = new URLSearchParams({ flight: flightId }).toString();
     try {
       await navigator.clipboard.writeText(url.href);
-      setResult("Link copied");
+      setResult("Copied");
     } catch {
-      setResult("Couldn’t copy");
+      setResult("Failed");
     }
     setTimeout(() => setResult(null), 2_000);
   }

@@ -36,14 +36,14 @@ export default function CockpitHudModal({ flight, settings, onClose }: CockpitHu
       onCancel={onClose}
       onClick={(event) => event.target === event.currentTarget && onClose()}
       aria-label={`Cockpit view of ${flight.callsign}`}
-      className="panel m-auto w-[min(56rem,calc(100vw-1.5rem))] overflow-hidden p-0 backdrop:bg-[#15232d]/60"
+      className="panel m-auto w-[min(56rem,calc(100vw-1.5rem))] overflow-hidden p-0 backdrop:bg-black/70"
     >
       <div className="flex items-center justify-between gap-4 border-b border-line px-4 py-2.5">
         <h2 className="font-bold">
           {flight.callsign}
           <span className="ml-2 text-sm font-normal text-muted">Cockpit view</span>
         </h2>
-        <button type="button" onClick={onClose} className="field px-4 py-2 text-sm font-bold hover:bg-line">
+        <button type="button" onClick={onClose} className="button">
           Close
         </button>
       </div>
@@ -55,8 +55,8 @@ export default function CockpitHudModal({ flight, settings, onClose }: CockpitHu
         </defs>
 
         <g style={{ transform: `translateY(${angle * PIXELS_PER_DEGREE}px)`, ...GLIDE }}>
-          <rect x="0" y="-600" width="800" height="830" fill="#2a6fae" />
-          <rect x="0" y="230" width="800" height="830" fill="#6e4b2c" />
+          <rect x="0" y="-600" width="800" height="830" fill="#28475c" />
+          <rect x="0" y="230" width="800" height="830" fill="#3b3129" />
           <line x1="0" x2="800" y1="230" y2="230" stroke="#fff" strokeWidth="2" />
         </g>
         <g clipPath="url(#hud-ladder)">
@@ -73,20 +73,20 @@ export default function CockpitHudModal({ flight, settings, onClose }: CockpitHu
             })}
           </g>
         </g>
-        <g fill="none" stroke="#f7ce00" strokeWidth="4" strokeLinecap="round">
+        <g fill="none" stroke="#f0873c" strokeWidth="4" strokeLinecap="round">
           <path d="M300 230h55l12 14M500 230h-55l-12 14" />
-          <circle cx="400" cy="230" r="3" fill="#f7ce00" />
+          <circle cx="400" cy="230" r="3" fill="#f0873c" />
         </g>
 
-        <rect x="210" y="0" width="380" height="52" fill="#15232d" fillOpacity="0.85" />
-        <g clipPath="url(#hud-heading)" fill="#f1f4f7" fontSize="14" textAnchor="middle">
+        <rect x="210" y="0" width="380" height="52" fill="#121518" fillOpacity="0.85" />
+        <g clipPath="url(#hud-heading)" fill="#ebe8e2" fontSize="14" textAnchor="middle">
           {Array.from({ length: 13 }, (_, index) => {
             const mark = (Math.round(heading / 10) + index - 6) * 10;
             const x = 400 + (mark - heading) * 4;
             const degrees = ((mark % 360) + 360) % 360;
             return (
               <g key={mark}>
-                <line x1={x} x2={x} y1="42" y2="52" stroke="#f1f4f7" />
+                <line x1={x} x2={x} y1="42" y2="52" stroke="#ebe8e2" />
                 {Math.abs(x - 400) > 44 && (
                   <text x={x} y="33">{degrees % 90 === 0 ? compassPoint(degrees) : degrees}</text>
                 )}
@@ -94,16 +94,16 @@ export default function CockpitHudModal({ flight, settings, onClose }: CockpitHu
             );
           })}
         </g>
-        <rect x="362" y="8" width="76" height="34" rx="4" fill="#15232d" stroke="#f7ce00" strokeWidth="2" />
-        <text x="400" y="32" fill="#f1f4f7" fontSize="20" textAnchor="middle">
+        <rect x="362" y="8" width="76" height="34" fill="#121518" stroke="#f0873c" strokeWidth="2" />
+        <text x="400" y="32" fill="#ebe8e2" fontSize="20" textAnchor="middle">
           {flight.heading === null ? "—" : `${String(flight.heading).padStart(3, "0")}°`}
         </text>
 
         <Tape x={0} value={speed} step={20} unit={speedUnit} side="left" />
         <Tape x={670} value={altitude} step={altitudeUnit === "m" ? 100 : 200} unit={altitudeUnit} side="right" />
 
-        <rect x="290" y="418" width="220" height="32" rx="4" fill="#15232d" fillOpacity="0.85" />
-        <text x="400" y="440" fill="#f1f4f7" fontSize="16" textAnchor="middle">
+        <rect x="290" y="418" width="220" height="32" fill="#121518" fillOpacity="0.85" />
+        <text x="400" y="440" fill="#ebe8e2" fontSize="16" textAnchor="middle">
           {flight.onGround ? "On ground" : formatVerticalRate(flight.verticalRateFpm, altitudeUnit)}
         </text>
       </svg>
@@ -136,8 +136,8 @@ function Tape({
   const textX = side === "left" ? x + 108 : x + 22;
   const anchor = side === "left" ? "end" : "start";
   return (
-    <g fontSize="15" fill="#f1f4f7">
-      <rect x={x} y="0" width="130" height="460" fill="#15232d" fillOpacity="0.85" />
+    <g fontSize="15" fill="#ebe8e2">
+      <rect x={x} y="0" width="130" height="460" fill="#121518" fillOpacity="0.85" />
       {value !== null &&
         Array.from({ length: 11 }, (_, index) => {
           const mark = (base + index - 5) * step;
@@ -145,15 +145,15 @@ function Tape({
           if (mark < 0 || Math.abs(y - 230) < 26) return null;
           return (
             <g key={mark}>
-              <line x1={tickX} x2={tickX + direction * 12} y1={y} y2={y} stroke="#f1f4f7" />
+              <line x1={tickX} x2={tickX + direction * 12} y1={y} y2={y} stroke="#ebe8e2" />
               <text x={textX} y={y + 5} textAnchor={anchor}>{formatCount(mark)}</text>
             </g>
           );
         })}
-      <rect x={x + 6} y="208" width="118" height="44" rx="4" fill="#15232d" stroke="#f7ce00" strokeWidth="2" />
+      <rect x={x + 6} y="208" width="118" height="44" fill="#121518" stroke="#f0873c" strokeWidth="2" />
       <text x={x + 65} y="238" fontSize="24" textAnchor="middle">{value === null ? "—" : formatCount(value)}</text>
-      <rect x={x} y="0" width="130" height="30" fill="#15232d" />
-      <text x={x + 65} y="20" fontSize="13" fill="#a3adb8" textAnchor="middle">
+      <rect x={x} y="0" width="130" height="30" fill="#121518" />
+      <text x={x + 65} y="20" fontSize="13" fill="#9aa3a9" textAnchor="middle">
         {side === "left" ? "Speed" : "Altitude"} {unit}
       </text>
     </g>

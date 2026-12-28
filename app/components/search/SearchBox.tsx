@@ -64,7 +64,7 @@ export default function SearchBox({
 
   return (
     <div className="relative ml-auto min-w-0 max-md:static max-md:flex-1 md:w-80 md:shrink">
-      <div className="field flex h-10 items-center focus-within:outline-2 focus-within:outline-ink">
+      <div className="field flex h-10 items-center focus-within:outline-2 focus-within:outline-accent">
         <Icon name="search" className="ml-3 size-4 text-muted" />
         <input
           ref={inputRef}
@@ -104,7 +104,7 @@ export default function SearchBox({
       {searching && (
         <div className="panel absolute flex flex-col overflow-hidden max-md:inset-x-0 max-md:top-14 max-md:h-[calc(100dvh-3.5rem)] max-md:rounded-none! md:right-0 md:top-full md:mt-3 md:max-h-[calc(100dvh-5.5rem)] md:w-96">
           {results.length > 0 && <ColumnHeads settings={settings} />}
-          <div id={listId} role="listbox" aria-label="Matching flights" className="overflow-y-auto overscroll-contain p-2">
+          <div id={listId} role="listbox" aria-label="Matching flights" className="overflow-y-auto overscroll-contain">
             {results.map((flight, index) => (
               <FlightRow
                 key={flight.id}
@@ -119,7 +119,7 @@ export default function SearchBox({
               />
             ))}
             {results.length === 0 && (
-              <p className="p-3 text-sm text-muted">
+              <p className="p-4 text-sm text-muted">
                 Nothing in the air matches “{query.trim()}”. To search by city or airport, open
                 Airports.
               </p>

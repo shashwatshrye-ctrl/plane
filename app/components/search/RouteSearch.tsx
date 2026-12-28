@@ -33,7 +33,7 @@ export default function RouteSearch({ onAirportChange, ...results }: RouteSearch
           onClick={() => change(to, from)}
           aria-label="Swap from and to"
           title="Swap from and to"
-          className="panel absolute right-14 top-1/2 grid size-9 -translate-y-1/2 place-items-center rounded-full! enabled:hover:bg-sunk disabled:hidden"
+          className="panel absolute right-14 top-1/2 grid size-9 -translate-y-1/2 place-items-center enabled:hover:bg-sunk disabled:hidden"
         >
           <Icon name="swap" />
         </button>

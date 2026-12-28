@@ -1,6 +1,5 @@
 import { categoryName } from "../../lib/aircraft";
-import { formatAltitude, formatVerticalRate } from "../../lib/format";
-import { compassPoint } from "../../lib/geo";
+import { formatAltitude } from "../../lib/format";
 import type { AircraftInfo, Flight, Settings } from "../../lib/types";
 
 /** Everything known about the aircraft; rows without a value are left out. */
@@ -22,8 +21,6 @@ export default function AircraftFacts({
     ["Registration", registration],
     ["Registered in", flight.country],
     ["Owner", aircraft?.owner ?? null],
-    ["Vertical speed", flight.onGround ? null : formatVerticalRate(flight.verticalRateFpm, altitudeUnit)],
-    ["Heading", flight.heading === null ? null : `${flight.heading}° ${compassPoint(flight.heading)}`],
     ["GPS altitude", flight.geoAltitudeFt === null ? null : formatAltitude(flight.geoAltitudeFt, altitudeUnit)],
     ["Squawk", flight.squawk],
     ["ICAO address", flight.id.toUpperCase()],

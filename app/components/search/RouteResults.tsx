@@ -52,7 +52,7 @@ export default function RouteResults({
           : `${results.length} in the air ${between}.`}
         {!complete && " Still loading parts of the world."}
       </p>
-      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {results.map(({ flight, origin, destination }) => (
           <li key={flight.id}>
             <FlightRow

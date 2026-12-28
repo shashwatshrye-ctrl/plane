@@ -54,7 +54,7 @@ export default function FlightsInView({
             : "No aircraft in this part of the map. Zoom out or move the map to find some."}
         </p>
         {filtersActive && (
-          <button type="button" onClick={onClearFilters} className="mt-3 font-bold underline underline-offset-2 hover:no-underline">
+          <button type="button" onClick={onClearFilters} className="button mt-3">
             Clear filters
           </button>
         )}
@@ -73,7 +73,7 @@ export default function FlightsInView({
           setSort(key);
         }}
       />
-      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2">
+      <ul className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         {sorted.map((flight) => (
           <li key={flight.id}>
             <FlightRow

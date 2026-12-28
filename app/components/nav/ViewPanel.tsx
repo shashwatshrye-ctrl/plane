@@ -27,10 +27,10 @@ export default function ViewPanel({
     <section
       id={VIEW_PANEL_ID}
       aria-labelledby="view-title"
-      className="panel pointer-events-auto flex min-h-0 flex-col overflow-hidden max-md:absolute max-md:inset-0 max-md:rounded-none! max-md:shadow-none!"
+      className="pointer-events-auto absolute inset-0 flex min-h-0 flex-col overflow-hidden bg-surface"
     >
-      <div className="flex shrink-0 items-center gap-2 py-3 pl-4 pr-3">
-        <h2 id="view-title" className="font-bold">
+      <div className="flex shrink-0 items-center gap-2 h-14 pl-4 pr-3">
+        <h2 id="view-title" className="text-base font-bold">
           {TITLES[view]}
         </h2>
         {count !== undefined && (
@@ -40,7 +40,7 @@ export default function ViewPanel({
           type="button"
           onClick={onClose}
           aria-label="Close panel"
-          className="ml-auto grid size-8 place-items-center rounded-full text-muted hover:bg-sunk hover:text-ink max-md:hidden"
+          className="ml-auto grid size-8 place-items-center text-muted hover:text-ink max-md:hidden"
         >
           <Icon name="close" />
         </button>

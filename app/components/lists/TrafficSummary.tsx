@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { ALTITUDE_BANDS, mapPalette } from "../../lib/altitudeScale";
+import { ALTITUDE_BANDS, PALETTE } from "../../lib/altitudeScale";
 import { convertAltitude, formatCount, formatSpeed } from "../../lib/format";
 import { trafficStats } from "../../lib/traffic";
 import type { Flight, Settings } from "../../lib/types";
@@ -16,7 +16,6 @@ export default function TrafficSummary({
   filtersActive: boolean;
   settings: Settings;
 }) {
-  const palette = mapPalette(settings.mapType);
   const stats = useMemo(() => trafficStats(flights), [flights]);
 
   const { altitudeUnit, speedUnit } = settings;
@@ -31,15 +30,16 @@ export default function TrafficSummary({
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
-      <p className="text-sm text-muted">
-        <strong className="text-lg text-ink">{formatCount(stats.airborne)}</strong> aircraft in the air
-        {filtersActive ? " match your filters" : ""}: {formatCount(stats.climbing)} climbing and{" "}
-        {formatCount(stats.descending)} descending, at {formatSpeed(stats.speed, speedUnit)} on average.
+      <p className="text-4xl leading-none tabular-nums">{formatCount(stats.airborne)}</p>
+      <p className="mt-2 text-sm text-muted">
+        in the air{filtersActive ? " and matching your filters" : ""}. {formatCount(stats.climbing)}{" "}
+        are climbing and {formatCount(stats.descending)} descending, at{" "}
+        {formatSpeed(stats.speed, speedUnit)} on average.
       </p>
       <BarList
         title="By altitude"
         rows={stats.bands
-          .map((total, index) => ({ label: bandLabel(index), total, color: palette.altitude[index] }))
+          .map((total, index) => ({ label: bandLabel(index), total, color: PALETTE.altitude[index] }))
           .toReversed()}
       />
       <BarList
