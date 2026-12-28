@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { greatCircle, unwrapLine } from "../app/lib/geo.ts";
 import { mercatorX, mercatorY, toScreen, type CameraView } from "../app/components/map/cameraView.ts";
 import { dashes } from "../app/components/map/dashes.ts";
 import { withoutFolds } from "../app/components/map/flownTrack.ts";
+import { placeInView, routeView } from "../app/components/map/routeView.ts";
 import { buildModels, MESH_FLOATS, modelFor } from "../app/components/map/planeModels.ts";
 
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
@@ -101,4 +103,36 @@ test("a track does not fold back over itself", () => {
   assert.deepEqual(lons(withoutFolds(line(0, 0.2, 0.3, 0.1))), [0, 0.1]);
   // A long way back is a real return flight.
   assert.deepEqual(lons(withoutFolds(line(0, 5, 0))), [0, 5, 0]);
+});
+
+test("any route fits on screen, however long and wherever it goes", () => {
+  const airports: Record<string, [number, number]> = {
+    AMS: [52.31, 4.76], LHR: [51.47, -0.45], CDG: [49.01, 2.55], JFK: [40.64, -73.78],
+    SIN: [1.36, 103.99], AKL: [-37.01, 174.79], DOH: [25.27, 51.61], LAX: [33.94, -118.41],
+    DXB: [25.25, 55.36], SYD: [-33.95, 151.18], SCL: [-33.39, -70.79], PER: [-31.94, 115.97],
+    NAN: [-17.76, 177.44], HNL: [21.32, -157.92],
+  };
+  const routes = "LHR-CDG AMS-JFK SIN-JFK AKL-DOH DXB-LAX SYD-SCL PER-LHR NAN-HNL".split(" ");
+  const screens = [
+    { width: 1096, height: 804, screenHeight: 804 }, // desktop, beside the card
+    { width: 375, height: 385, screenHeight: 700 }, // phone, above the card
+  ];
+  for (const route of routes) {
+    const [from, to] = route.split("-").map((code) => airports[code]);
+    for (const area of screens) {
+      const view = routeView(from, to, from, area);
+      const points = [from, to].map((place) => placeInView(place, view, area.screenHeight));
+      for (const point of points) {
+        assert.ok(point, `${route} hides an airport`);
+        assert.ok(Math.abs(point.x) < area.width / 2 && Math.abs(point.y) < area.height / 2, route);
+      }
+      const span = Math.hypot(points[0]!.x - points[1]!.x, points[0]!.y - points[1]!.y);
+      assert.ok(span > 0.35 * Math.min(area.width, area.height), `${route} is needlessly small`);
+    }
+  }
+});
+
+test("a route over the date line does not run the other way round the globe", () => {
+  const line = dashes(unwrapLine(greatCircle([33.94, -118.41], [1.36, 103.99], 120)), 0.004);
+  for (const [from, to] of line) assert.ok(Math.abs(to[1] - from[1]) < 5);
 });

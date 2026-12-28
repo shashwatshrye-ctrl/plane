@@ -14,6 +14,7 @@ import type { View } from "./components/nav/views";
 import RouteChip from "./components/search/RouteChip";
 import AltitudeLegend from "./components/tools/AltitudeLegend";
 import CameraControls from "./components/tools/CameraControls";
+import FilterChip from "./components/tools/FilterChip";
 import MapTools from "./components/tools/MapTools";
 import { useFilters } from "./hooks/useFilters";
 import { useLiveFlights, type MapView } from "./hooks/useLiveFlights";
@@ -23,7 +24,8 @@ import { useSettings } from "./hooks/useSettings";
 import { useVisibleFlights } from "./hooks/useVisibleFlights";
 import { countAirborne, countByCountry } from "./lib/aircraft";
 import type { LatLng } from "./lib/geo";
-import type { Flight } from "./lib/types";
+import { applyFilters, describeFilters } from "./lib/trafficFilter";
+import { DEFAULT_FILTERS, type Filters, type Flight } from "./lib/types";
 
 // Each of these arrives in its own file; the last three only when opened.
 const FlightMap = lazy(() => import("./components/map/FlightMap"));
@@ -104,6 +106,19 @@ export default function FlightDashboard() {
     viewRef.current = { ...next.center, zoom: next.zoom };
     setViewport(next);
   }, []);
+  /** Picks or drops a row of the traffic summary. */
+  const filterTraffic = (change: Partial<Filters>) => {
+    const next = { ...(routeSearch.active ? DEFAULT_FILTERS : filters), ...change };
+    const narrowed = next.country !== "" || next.minAltitude > 0 || next.maxAltitude < DEFAULT_FILTERS.maxAltitude;
+    routeSearch.clear();
+    changeFilters(next);
+    setSelected(null);
+    if (!narrowed) return;
+    mapRef.current?.showFlights(applyFilters(feed.flights, next));
+    // The list fills a phone's screen, so step aside to show the map.
+    if (!matchMedia("(min-width: 48rem)").matches) setView(null);
+  };
+  const filterLabel = describeFilters(filters, settings);
   const goHome = () => {
     select(null);
     setView(null);
@@ -114,11 +129,11 @@ export default function FlightDashboard() {
     select(null);
     setView(returnTo);
   };
-  /** A flight in the live feed is shown alone in 3D, with the camera flying along. */
+  /** A flight in the live feed is shown alone in 3D, along its route or up close. */
   const alone = selected !== null && selection.isLive;
 
   const showCard = !view && (selected !== null || selection.missing);
-  const covered = view ? "panel" : showCard ? "card" : null;
+  const covered = view !== null || showCard;
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-surface text-ink">
@@ -145,6 +160,7 @@ export default function FlightDashboard() {
             settings={settings}
             showWeather={showWeather}
             following={alone}
+            routePending={selection.loading}
             covered={covered}
             onSelect={select}
             onAngleChange={setAngle}
@@ -192,9 +208,13 @@ export default function FlightDashboard() {
           </p>
         )}
 
-        {!view && !alone && routeSearch.active && (
+        {!alone && (
           <div className={`absolute left-3 top-3 z-10 max-w-[calc(100%-5rem)] ${covered ? "md:left-95" : ""}`}>
-            <RouteChip search={routeSearch} onOpen={() => setView("airports")} />
+            {routeSearch.active
+              ? !view && <RouteChip search={routeSearch} onOpen={() => setView("airports")} />
+              : filterLabel && (
+                  <FilterChip label={filterLabel} count={matching.length} onClear={clearFilters} />
+                )}
           </div>
         )}
 
@@ -232,7 +252,13 @@ export default function FlightDashboard() {
                   />
                 )}
                 {view === "traffic" && (
-                  <TrafficSummary flights={matching} filtersActive={activeCount > 0} settings={settings} />
+                  <TrafficSummary
+                    flights={routeSearch.active ? matching : feed.flights}
+                    matching={matching}
+                    filters={routeSearch.active ? DEFAULT_FILTERS : filters}
+                    onFilter={filterTraffic}
+                    settings={settings}
+                  />
                 )}
               </Suspense>
             </ViewPanel>
@@ -240,7 +266,7 @@ export default function FlightDashboard() {
           {showCard && (
             <section
               aria-label="Flight details"
-              className="pointer-events-auto flex min-h-0 flex-col border-line bg-surface max-md:mt-auto max-md:max-h-[72%] max-md:border-t md:w-80 md:border"
+              className="pointer-events-auto flex min-h-0 flex-col border-line bg-surface max-md:mt-auto max-md:max-h-[45%] max-md:border-t md:w-80 md:border"
             >
               {selected ? (
                 <FlightCard

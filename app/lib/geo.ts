@@ -48,6 +48,17 @@ export function unwrapLine(points: LatLng[]): LatLng[] {
   return out;
 }
 
+/** The point on the globe closest to the average of many. */
+export function middleOf(points: LatLng[]): LatLng {
+  const sum = [0, 0, 0];
+  for (const [lat, lon] of points) {
+    sum[0] += Math.cos(rad(lat)) * Math.cos(rad(lon));
+    sum[1] += Math.cos(rad(lat)) * Math.sin(rad(lon));
+    sum[2] += Math.sin(rad(lat));
+  }
+  return [deg(Math.atan2(sum[2], Math.hypot(sum[0], sum[1]))), deg(Math.atan2(sum[1], sum[0]))];
+}
+
 export function greatCircle(from: LatLng, to: LatLng, steps = 48): LatLng[] {
   const [lat1, lon1, lat2, lon2] = [...from, ...to].map(rad);
   const angle = distanceKm(from, to) / EARTH_RADIUS_KM;

@@ -1,12 +1,11 @@
 "use client";
 
 import { useMemo } from "react";
-import { ALTITUDE_LIMIT, SPEED_LIMIT, type Filters, type Flight } from "../lib/types";
-import { flightsInBounds, matchesFilters } from "../lib/aircraft";
+import type { Filters, Flight } from "../lib/types";
+import { flightsInBounds } from "../lib/aircraft";
+import { applyFilters } from "../lib/trafficFilter";
 import type { Bounds } from "../lib/geo";
 import type { RouteSearchState } from "./useRouteSearch";
-
-const LIMITS = { altitude: ALTITUDE_LIMIT, speed: SPEED_LIMIT };
 
 /** Works out which flights the map and the lists show. */
 export function useVisibleFlights({
@@ -27,7 +26,7 @@ export function useVisibleFlights({
   const matching = useMemo(
     () =>
       routed?.map(({ flight }) => flight) ??
-      flights.filter((flight) => matchesFilters(flight, filters, LIMITS)),
+      applyFilters(flights, filters),
     [flights, filters, routed],
   );
   // The selected aircraft stays on the map even if a filter would hide it.

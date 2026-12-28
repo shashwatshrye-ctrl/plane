@@ -1,7 +1,7 @@
 import type { CustomLayerInterface, CustomRenderMethodInput, Map as MapLibreMap } from "maplibre-gl";
 import { emergencyLabel } from "../../lib/aircraft";
 import { altitudeColor, PALETTE } from "../../lib/altitudeScale";
-import { flightPathAngle, greatCircle, type LatLng } from "../../lib/geo";
+import { flightPathAngle, greatCircle, unwrapLine, type LatLng } from "../../lib/geo";
 import type { RouteOverlay } from "../../lib/routeOverlay";
 import type { Flight } from "../../lib/types";
 import { drawLabels } from "./aircraftLabels";
@@ -139,6 +139,10 @@ export class AircraftLayer implements CustomLayerInterface {
     this.refresh();
   }
 
+  get selectedId() {
+    return this.options.selectedId;
+  }
+
   selectedPosition() {
     const flight = this.motion.get(this.options.selectedId);
     return flight ? this.motion.positionOf(flight) : null;
@@ -220,7 +224,11 @@ export class AircraftLayer implements CustomLayerInterface {
   }
 
   private selectedSize(view: CameraView) {
-    if (this.isSolo) return Math.min(105, Math.max(72, view.width * 0.075));
+    if (this.isSolo) {
+      // Half the size over a whole continent, where it would cover countries.
+      const share = 0.5 + 0.5 * Math.min(1, Math.max(0, (view.zoom - 3) / 5));
+      return share * Math.min(105, Math.max(72, view.width * 0.075));
+    }
     return Math.max(34, planeSize(view.zoom) * 1.5);
   }
 
@@ -351,7 +359,7 @@ export class AircraftLayer implements CustomLayerInterface {
     add(ground, { position, altitudeFt: altitude }, PALETTE.selected);
     // The route ahead, from where the plane is now rather than its last report.
     const destination = this.overlay?.destination;
-    const ahead = destination ? greatCircle(position, destination, 120) : [];
+    const ahead = destination ? unwrapLine(greatCircle(position, destination, 120)) : [];
     for (const [from, to] of dashes(ahead, DASH_PX / view.worldSize)) {
       add({ position: from, altitudeFt: 0 }, { position: to, altitudeFt: 0 }, PALETTE.ahead);
     }

@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { emergencyLabel } from "../../lib/aircraft";
 import { formatAltitude, formatSpeed, formatVerticalRate } from "../../lib/format";
 import { compassPoint } from "../../lib/geo";
@@ -39,8 +38,6 @@ export default function FlightCard({
   onOpenCockpit,
 }: FlightCardProps) {
   const { altitudeUnit, speedUnit } = settings;
-  /** Starts with the short version, so the map stays in sight. */
-  const [expanded, setExpanded] = useState(false);
   const aircraft = details?.aircraft ?? null;
   const emergency = emergencyLabel(flight.squawk);
   const model = [aircraft?.manufacturer, aircraft?.type].filter(Boolean).join(" ");
@@ -87,51 +84,35 @@ export default function FlightCard({
 
       {route && <TripProgress flight={flight} route={route} moving={moving} speedUnit={speedUnit} />}
 
-      <Readings
-        items={[
-          ["Altitude", flight.onGround ? "On ground" : formatAltitude(flight.altitudeFt, altitudeUnit)],
-          ["Speed", formatSpeed(flight.speedKts, speedUnit)],
-        ]}
-      />
-      <CardActions
-        flightId={flight.id}
-        expanded={expanded}
-        onToggleDetails={() => setExpanded((shown) => !shown)}
-        onOpenCockpit={onOpenCockpit}
-      />
-
-      {expanded && (
-        <div className="space-y-4 border-t border-line py-4">
-          <Readings
-            items={[
-              ["Vertical speed", flight.onGround ? "—" : formatVerticalRate(flight.verticalRateFpm, altitudeUnit)],
-              ["Heading", flight.heading === null ? "—" : `${String(flight.heading).padStart(3, "0")}° ${compassPoint(flight.heading)}`],
-            ]}
-          />
-          <div className="px-4">
-            <VerticalProfile flight={flight} route={route} track={track} settings={settings} />
-          </div>
-          {aircraft?.photo && (
-            <AircraftPhoto key={aircraft.photo} url={aircraft.photo} alt={`${model || "Aircraft"} ${registration ?? ""}`.trim()} />
-          )}
-          <div className="px-4">
-            <AircraftFacts {...{ flight, aircraft, model, registration, altitudeUnit }} />
-          </div>
-        </div>
+      {aircraft?.photo && (
+        <AircraftPhoto key={aircraft.photo} url={aircraft.photo} alt={`${model || "Aircraft"} ${registration ?? ""}`.trim()} />
       )}
+      {!loading && !aircraft?.photo && (
+        <p className="px-4 text-xs text-muted">No photo of this aircraft is available.</p>
+      )}
+
+      <dl className="grid shrink-0 grid-cols-2 gap-4 p-4">
+        <Reading label="Altitude" value={flight.onGround ? "On ground" : formatAltitude(flight.altitudeFt, altitudeUnit)} />
+        <Reading label="Speed" value={formatSpeed(flight.speedKts, speedUnit)} />
+        <Reading label="Vertical speed" value={flight.onGround ? "—" : formatVerticalRate(flight.verticalRateFpm, altitudeUnit)} />
+        <Reading label="Heading" value={flight.heading === null ? "—" : `${String(flight.heading).padStart(3, "0")}° ${compassPoint(flight.heading)}`} />
+      </dl>
+      <div className="border-t border-line p-4">
+        <AircraftFacts {...{ flight, aircraft, model, registration, altitudeUnit }} />
+      </div>
+      <div className="border-t border-line p-4">
+        <VerticalProfile flight={flight} route={route} track={track} settings={settings} />
+      </div>
+      <CardActions flightId={flight.id} onOpenCockpit={onOpenCockpit} />
     </div>
   );
 }
 
-function Readings({ items }: { items: [label: string, value: string][] }) {
+function Reading({ label, value }: { label: string; value: string }) {
   return (
-    <dl className="grid shrink-0 grid-cols-2 gap-4 px-4">
-      {items.map(([label, value]) => (
-        <div key={label}>
-          <dt className="text-xs text-muted">{label}</dt>
-          <dd className="mt-1 whitespace-nowrap text-base tabular-nums">{value}</dd>
-        </div>
-      ))}
-    </dl>
+    <div>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="mt-1 whitespace-nowrap text-base tabular-nums">{value}</dd>
+    </div>
   );
 }

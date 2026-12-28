@@ -7,7 +7,7 @@ export default function AircraftPhoto({ url, alt }: { url: string; alt: string }
   const [failed, setFailed] = useState(false);
   if (failed) return null;
   return (
-    <figure className="relative h-44 border-t border-line bg-sunk">
+    <figure className="relative aspect-3/2 shrink-0 bg-sunk">
       <Image
         src={url}
         alt={alt}

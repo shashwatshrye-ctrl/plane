@@ -53,7 +53,7 @@ export async function getRoute(callsign: string): Promise<FlightRoute | null> {
 export async function getAircraftInfo(icao: string): Promise<AircraftInfo | null> {
   const aircraft = (await lookup(`/aircraft/${icao}`))?.aircraft as Json | undefined;
   if (!aircraft) return null;
-  const photo = text(aircraft.url_photo_thumbnail) ?? text(aircraft.url_photo);
+  const photo = text(aircraft.url_photo) ?? text(aircraft.url_photo_thumbnail);
   return {
     registration: text(aircraft.registration),
     type: text(aircraft.type),

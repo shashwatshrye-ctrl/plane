@@ -8,12 +8,12 @@ Live site: [planetrackig.vercel.app](https://planetrackig.vercel.app/)
 
 - Shows every aircraft in the live feed as a small 3D model on a globe that flattens into a map as you zoom in. Planes sit above the ground by altitude, which is exaggerated so it can be seen
 - Tilts and turns: use the 3D button, or drag with the right mouse button (two fingers on a phone)
-- Click a plane to see it alone in 3D: the camera flies along beside a detailed model, and the map can still be dragged, turned and zoomed. The cross, a click on empty map or Esc goes back to all planes
+- Click a plane to see it alone with its whole route, from origin to destination. The target button, or a click on the plane, follows it up close in 3D. The cross, a click on empty map or Esc goes back to all planes
 - Draws the selected flight's track in the air at the altitudes it flew
 - Search by callsign, ICAO address, registration, aircraft type or country (press `/`)
 - Search by airport: everything flying between two airports, or from or to one
 - Flight details: route, progress and time to landing, with photo, altitude chart, aircraft details and a cockpit view
-- A sortable list of the flights in view with aircraft type and registration, and a traffic summary by altitude and country
+- A sortable list of the flights in view with aircraft type and registration, and a traffic summary by altitude and country whose rows filter the map
 - Filters for altitude, speed, country of registration, ground traffic and emergency squawks
 - Rain radar, a dark or satellite map, and a choice of units
 - Shareable links to a single aircraft (`/?flight=<icao address>`)
@@ -26,7 +26,7 @@ Live site: [planetrackig.vercel.app](https://planetrackig.vercel.app/)
 - `app/components/search` flight search and airport search
 - `app/components/lists` flight list and traffic summary
 - `app/components/details` flight card, altitude chart and cockpit view
-- `app/components/map` the map: `mapStyle.ts` is the look of the ground, `AircraftLayer.ts` draws the planes with WebGL, `planeModels.ts` builds their shapes, `followCamera.ts` keeps the camera on a single plane
+- `app/components/map` the map: `mapStyle.ts` is the look of the ground, `AircraftLayer.ts` draws the planes with WebGL, `planeModels.ts` builds their shapes, `routeView.ts` and `soloCamera.ts` place the camera for a single plane
 - `app/components/tools` map buttons and their menus
 - `app/components/ui` icons, sliders, switches and bars used in several places
 - `app/hooks` live data, selection, filters and settings

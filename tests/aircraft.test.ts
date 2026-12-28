@@ -15,6 +15,7 @@ import {
   toFlight,
 } from "../app/lib/aircraft.ts";
 import { DEFAULT_FILTERS, type Flight } from "../app/lib/types.ts";
+import { applyFilters, describeFilters, toggleBand, toggleCountry, trafficRows } from "../app/lib/trafficFilter.ts";
 import { trafficStats } from "../app/lib/traffic.ts";
 import { countryFromHex } from "../app/lib/countries.ts";
 
@@ -251,4 +252,24 @@ test("traffic totals leave out aircraft on the ground", () => {
   assert.equal(stats.speed, 300);
   assert.deepEqual(stats.countries, [["Peru", 2]]);
   assert.equal(stats.bands.reduce((sum, total) => sum + total, 0), 2);
+});
+
+test("traffic rows filter the map and count the same planes", () => {
+  const flights = [
+    flight({ id: "a", country: "Peru", altitudeFt: 30_000 }),
+    flight({ id: "b", country: "Peru", altitudeFt: 29_975 }),
+    flight({ id: "c", country: "Chile", altitudeFt: 41_000 }),
+  ];
+  const rows = trafficRows(flights, DEFAULT_FILTERS);
+  rows.bands.forEach((total, index) => {
+    const filters = { ...DEFAULT_FILTERS, ...toggleBand(DEFAULT_FILTERS, index) };
+    assert.equal(applyFilters(flights, filters).length, total, `band ${index}`);
+    assert.deepEqual({ ...filters, ...toggleBand(filters, index) }, DEFAULT_FILTERS, "a second click clears it");
+  });
+  const peru = { ...DEFAULT_FILTERS, ...toggleCountry(DEFAULT_FILTERS, "Peru") };
+  assert.equal(applyFilters(flights, peru).length, 2);
+  assert.deepEqual(trafficRows(flights, peru).countries, rows.countries, "other countries stay on offer");
+  const units = { altitudeUnit: "ft", speedUnit: "kts" } as Parameters<typeof describeFilters>[1];
+  assert.equal(describeFilters({ ...peru, ...toggleBand(peru, 3) }, units), "Peru, 30k to 40k ft");
+  assert.equal(describeFilters({ ...DEFAULT_FILTERS, showGround: true }, units), null);
 });

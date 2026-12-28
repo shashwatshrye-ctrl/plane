@@ -1,50 +1,63 @@
 "use client";
 
 import { useMemo } from "react";
-import { ALTITUDE_BANDS, PALETTE } from "../../lib/altitudeScale";
-import { convertAltitude, formatCount, formatSpeed } from "../../lib/format";
+import { PALETTE } from "../../lib/altitudeScale";
+import { formatCount, formatSpeed } from "../../lib/format";
 import { trafficStats } from "../../lib/traffic";
-import type { Flight, Settings } from "../../lib/types";
+import { activeBand, bandLabel, toggleBand, toggleCountry, trafficRows } from "../../lib/trafficFilter";
+import type { Filters, Flight, Settings } from "../../lib/types";
 import BarList from "../ui/BarList";
 
 export default function TrafficSummary({
   flights,
-  filtersActive,
+  matching,
+  filters,
+  onFilter,
   settings,
 }: {
+  /** Everything there is to pick from. */
   flights: Flight[];
-  filtersActive: boolean;
+  /** What the filters leave of it. */
+  matching: Flight[];
+  filters: Filters;
+  onFilter: (change: Partial<Filters>) => void;
   settings: Settings;
 }) {
-  const stats = useMemo(() => trafficStats(flights), [flights]);
-
+  const stats = useMemo(() => trafficStats(matching), [matching]);
+  const rows = useMemo(() => trafficRows(flights, filters), [flights, filters]);
   const { altitudeUnit, speedUnit } = settings;
-  const thousands = (feet: number) =>
-    `${formatCount(Math.round(convertAltitude(feet, altitudeUnit) / 1000))}k`;
-  const bandLabel = (index: number) => {
-    const from = ALTITUDE_BANDS[index];
-    const to = ALTITUDE_BANDS[index + 1];
-    if (index === 0) return `Below ${thousands(to)} ${altitudeUnit}`;
-    return to ? `${thousands(from)} to ${thousands(to)}` : `${thousands(from)} and up`;
-  };
+  const band = activeBand(filters);
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-4">
       <p className="text-4xl leading-none tabular-nums">{formatCount(stats.airborne)}</p>
       <p className="mt-2 text-sm text-muted">
-        in the air{filtersActive ? " and matching your filters" : ""}. {formatCount(stats.climbing)}{" "}
-        are climbing and {formatCount(stats.descending)} descending, at{" "}
-        {formatSpeed(stats.speed, speedUnit)} on average.
+        in the air. {formatCount(stats.climbing)} are climbing and{" "}
+        {formatCount(stats.descending)} descending, at {formatSpeed(stats.speed, speedUnit)} on
+        average.
       </p>
+      <p className="mt-4 text-sm">Pick a row to see only those planes on the map.</p>
       <BarList
         title="By altitude"
-        rows={stats.bands
-          .map((total, index) => ({ label: bandLabel(index), total, color: PALETTE.altitude[index] }))
+        rows={rows.bands
+          .map((total, index) => ({
+            label: bandLabel(index, altitudeUnit),
+            total,
+            color: PALETTE.altitude[index],
+            selected: index === band,
+            onSelect: () => onFilter(toggleBand(filters, index)),
+          }))
           .toReversed()}
       />
       <BarList
         title="By country of registration"
-        rows={stats.countries.map(([label, total]) => ({ label, total, color: "var(--muted)" }))}
+        rows={rows.countries.map(([country, total]) => ({
+          label: country,
+          total,
+          color: "var(--muted)",
+          selected: country === filters.country,
+          onSelect: () => onFilter(toggleCountry(filters, country)),
+        }))}
       />
     </div>
   );
