@@ -1,52 +1,40 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, type ComponentProps } from "react";
+import { Icon } from "../ui/Icon";
 
 interface CardActionsProps {
   flightId: string;
-  isFollowing: boolean;
-  onToggleFollow: () => void;
-  onCenter: () => void;
+  expanded: boolean;
+  onToggleDetails: () => void;
   onOpenCockpit: () => void;
 }
 
 export default function CardActions({
   flightId,
-  isFollowing,
-  onToggleFollow,
-  onCenter,
+  expanded,
+  onToggleDetails,
   onOpenCockpit,
 }: CardActionsProps) {
   return (
-    <div className="grid shrink-0 grid-cols-4 gap-2 p-4">
-      <Action onClick={onToggleFollow} pressed={isFollowing}>
-        3D view
+    <div className="flex shrink-0 gap-5 px-4 py-2">
+      <Action onClick={onToggleDetails} aria-expanded={expanded}>
+        Details
+        <Icon name="down" className={`size-3.5 ${expanded ? "rotate-180" : ""}`} />
       </Action>
-      <Action onClick={onCenter}>Centre</Action>
       <Action onClick={onOpenCockpit}>Cockpit</Action>
       <CopyLink flightId={flightId} />
     </div>
   );
 }
 
-function Action({
-  pressed,
-  onClick,
-  children,
-}: {
-  pressed?: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
+function Action(props: ComponentProps<"button">) {
   return (
     <button
       type="button"
-      onClick={onClick}
-      aria-pressed={pressed}
-      className="button px-0! aria-pressed:border-accent aria-pressed:text-accent"
-    >
-      {children}
-    </button>
+      {...props}
+      className="flex items-center gap-1 py-2 text-sm text-muted hover:text-ink"
+    />
   );
 }
 

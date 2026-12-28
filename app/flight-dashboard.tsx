@@ -2,9 +2,9 @@
 
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import FlightCard from "./components/details/FlightCard";
-import SoloNote from "./components/details/SoloNote";
 import MissingFlight from "./components/details/MissingFlight";
 import FlightsInView from "./components/lists/FlightsInView";
+import { Icon } from "./components/ui/Icon";
 import type { CameraAngle, FlightMapHandle, ViewState } from "./components/map/FlightMap";
 import GlobeOutline from "./components/map/GlobeOutline";
 import BottomTabs from "./components/nav/BottomTabs";
@@ -55,8 +55,6 @@ export default function FlightDashboard() {
   const [view, setView] = useState<View | null>(null);
   /** The panel a flight was picked from; closing the flight goes back there. */
   const [returnTo, setReturnTo] = useState<View | null>(null);
-  /** The selected flight is shown alone in 3D, with the camera flying along. */
-  const [following, setFollowing] = useState(selectedId !== null);
   const [angle, setAngle] = useState<CameraAngle>({ bearing: 0, tilted: false });
   const [cockpitOpen, setCockpitOpen] = useState(false);
   const [showWeather, setShowWeather] = useState(false);
@@ -64,7 +62,6 @@ export default function FlightDashboard() {
 
   const select = useCallback((id: string | null) => {
     setSelected(id);
-    setFollowing(id !== null);
     setReturnTo(null);
     if (id === null) setCockpitOpen(false);
     else setView(null);
@@ -80,12 +77,10 @@ export default function FlightDashboard() {
   );
 
   const goTo = useCallback((center: LatLng, zoom: number) => {
-    setFollowing(false);
     mapRef.current?.goTo(center, zoom);
   }, []);
 
   const showWorld = () => {
-    setFollowing(false);
     mapRef.current?.showWorld();
   };
 
@@ -119,10 +114,11 @@ export default function FlightDashboard() {
     select(null);
     setView(returnTo);
   };
-  const alone = following && selection.isLive;
+  /** A flight in the live feed is shown alone in 3D, with the camera flying along. */
+  const alone = selected !== null && selection.isLive;
 
   const showCard = !view && (selected !== null || selection.missing);
-  const covered = view !== null || showCard;
+  const covered = view ? "panel" : showCard ? "card" : null;
 
   return (
     <div className="flex h-dvh flex-col overflow-hidden bg-surface text-ink">
@@ -157,11 +153,19 @@ export default function FlightDashboard() {
           />
         </Suspense>
 
-        {alone && !view && (
-          <SoloNote callsign={selected!.callsign} onLeave={() => setFollowing(false)} />
+        {alone && (
+          <button
+            type="button"
+            onClick={closeCard}
+            aria-label="Back to all planes"
+            title="Back to all planes (Esc)"
+            className="panel absolute right-3 top-3 z-10 grid size-11 place-items-center hover:text-accent"
+          >
+            <Icon name="close" className="size-5" />
+          </button>
         )}
 
-        <div className="md:absolute md:right-3 md:top-3 md:z-10 md:space-y-2">
+        <div className={alone ? "hidden" : "md:absolute md:right-3 md:top-3 md:z-10 md:space-y-2"}>
           <MapTools
             filters={filters}
             activeFilterCount={activeCount}
@@ -177,7 +181,7 @@ export default function FlightDashboard() {
           />
           <CameraControls map={mapRef} angle={angle} />
         </div>
-        {settings.colorByAltitude && (
+        {settings.colorByAltitude && !alone && (
           <div className="absolute bottom-7 right-3 z-10 max-lg:hidden">
             <AltitudeLegend settings={settings} />
           </div>
@@ -196,7 +200,7 @@ export default function FlightDashboard() {
 
         {/* Docked to the left edge; on phones a sheet at the bottom, or full screen for lists. */}
         <div
-          className={`pointer-events-none absolute inset-0 z-20 flex flex-col md:right-auto md:w-92 md:border-r md:border-line ${covered ? "" : "hidden"}`}
+          className={`pointer-events-none absolute inset-0 z-20 flex flex-col ${view ? "md:right-auto md:w-92 md:border-r md:border-line" : "md:p-3"} ${covered ? "" : "hidden"}`}
         >
           {view && (
             <ViewPanel
@@ -236,7 +240,7 @@ export default function FlightDashboard() {
           {showCard && (
             <section
               aria-label="Flight details"
-              className="pointer-events-auto flex min-h-0 flex-col bg-surface max-md:mt-auto max-md:max-h-[72%] max-md:border-t max-md:border-line md:flex-1"
+              className="pointer-events-auto flex min-h-0 flex-col border-line bg-surface max-md:mt-auto max-md:max-h-[72%] max-md:border-t md:w-80 md:border"
             >
               {selected ? (
                 <FlightCard
@@ -248,13 +252,7 @@ export default function FlightDashboard() {
                   route={selection.route}
                   track={selection.track}
                   settings={settings}
-                  isFollowing={alone}
-                  onClose={closeCard}
-                  onCenter={() => {
-                    setFollowing(false);
-                    mapRef.current?.focusFlight(selected);
-                  }}
-                  onToggleFollow={() => setFollowing((on) => !on)}
+                  onClose={alone ? undefined : closeCard}
                   onOpenCockpit={() => setCockpitOpen(true)}
                 />
               ) : (

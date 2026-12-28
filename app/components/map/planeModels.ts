@@ -110,7 +110,7 @@ class MeshBuilder {
 
 /** How closely a model is looked at: a dot on the globe, a map symbol, or on its own. */
 export type Detail = "far" | "near" | "hero";
-const SIDES: Record<Detail, number> = { far: 4, near: 10, hero: 28 };
+const SIDES: Record<Detail, number> = { far: 4, near: 10, hero: 18 };
 
 function airliner(detail: Detail) {
   if (detail === "hero") return heroAirliner();

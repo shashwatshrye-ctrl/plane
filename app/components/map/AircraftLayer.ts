@@ -14,6 +14,8 @@ import { PLANE_FRAGMENT, PLANE_VERTEX, TRAIL_FRAGMENT, TRAIL_VERTEX } from "./sh
 
 const PLANE_FLOATS = 9;
 const TRAIL_FLOATS = 12;
+/** Every other frame on most screens, which is smooth enough at this pace. */
+const FOLLOW_MS = 30;
 /** One dash and its gap on the route ahead. */
 const DASH_PX = 16;
 /** From this zoom on, planes get engines and only those on screen are drawn. */
@@ -81,6 +83,7 @@ export class AircraftLayer implements CustomLayerInterface {
   private hoveredId: string | null = null;
   private frame = 0;
   private lastBuild = 0;
+  private lastFollow = 0;
   private dirty = true;
   private selectedMoved: ((position: LatLng) => void) | null = null;
 
@@ -217,7 +220,7 @@ export class AircraftLayer implements CustomLayerInterface {
   }
 
   private selectedSize(view: CameraView) {
-    if (this.isSolo) return Math.min(200, Math.max(120, view.width * 0.16));
+    if (this.isSolo) return Math.min(105, Math.max(72, view.width * 0.075));
     return Math.max(34, planeSize(view.zoom) * 1.5);
   }
 
@@ -229,7 +232,7 @@ export class AircraftLayer implements CustomLayerInterface {
   /** Redraw only as often as movement is visible at this zoom level. */
   private interval(now: number) {
     if (this.reducedMotion.matches) return 1_000;
-    if (this.selectedMoved) return 0;
+    if (this.selectedMoved) return FOLLOW_MS;
     const zoom = this.map?.getZoom() ?? 0;
     if (zoom < CLOSE_ZOOM) return 1_000;
     if (this.motion.correcting(now)) return 33;
@@ -239,7 +242,8 @@ export class AircraftLayer implements CustomLayerInterface {
   private readonly tick = () => {
     this.frame = requestAnimationFrame(this.tick);
     const now = Date.now();
-    if (this.selectedMoved) {
+    if (this.selectedMoved && now - this.lastFollow >= FOLLOW_MS) {
+      this.lastFollow = now;
       const position = this.selectedPosition();
       if (position) this.selectedMoved(position);
     }

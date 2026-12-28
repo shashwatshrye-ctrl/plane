@@ -31,16 +31,16 @@ export default function TripProgress({
     moving && steady && flight.speedKts ? (remainingKm / (flight.speedKts * 1.852)) * 60 : null;
   const share = `${Math.min(94, Math.max(6, fraction * 100))}%`;
   return (
-    <div className="border-t border-line px-4 py-4">
+    <div className="px-4 pb-4 pt-1">
       <div className="flex items-center gap-4">
-        <strong title={origin.name} className="text-3xl leading-none">{airportCode(origin)}</strong>
+        <strong title={origin.name} className="text-2xl leading-none">{airportCode(origin)}</strong>
         <div className="relative h-px flex-1 bg-muted">
           <div className="absolute inset-y-0 left-0 -my-px bg-accent" style={{ width: share }} />
           <span className="absolute top-1/2 -translate-x-1/2 -translate-y-1/2 bg-surface px-1" style={{ left: share }}>
             <PlaneIcon heading={90} className="size-4.5" />
           </span>
         </div>
-        <strong title={destination.name} className="text-3xl leading-none">{airportCode(destination)}</strong>
+        <strong title={destination.name} className="text-2xl leading-none">{airportCode(destination)}</strong>
       </div>
       <div className="mt-2.5 flex justify-between gap-3 text-sm text-muted">
         <span className="truncate">{origin.city}</span>

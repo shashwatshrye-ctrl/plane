@@ -213,8 +213,9 @@ export function mapStyle(mapType: MapType): StyleSpecification {
         type: "raster-dem",
         tiles: ["https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"],
         encoding: "terrarium",
-        tileSize: 256,
-        maxzoom: 9,
+        // Twice the real size: a quarter of the downloads, for softer hills.
+        tileSize: 512,
+        maxzoom: 8,
         attribution: '<a href="https://registry.opendata.aws/terrain-tiles/">Terrain Tiles</a>',
       },
       satellite: {

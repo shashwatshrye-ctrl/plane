@@ -7,8 +7,9 @@ import type { Bounds, LatLng } from "../../lib/geo";
 import type { RouteOverlay } from "../../lib/routeOverlay";
 import type { Flight, Settings } from "../../lib/types";
 import { AircraftLayer } from "./AircraftLayer";
+import { Icon } from "../ui/Icon";
+import { followCamera } from "./followCamera";
 import GlobeOutline from "./GlobeOutline";
-import { lookAround } from "./lookAround";
 import { GROUND_LAYERS, mapStyle, SATELLITE_LAYER } from "./mapStyle";
 import { addRainRadar } from "./rainRadar";
 
@@ -28,6 +29,8 @@ export interface CameraAngle {
   tilted: boolean;
 }
 
+export type Cover = "panel" | "card" | null;
+
 export interface FlightMapHandle {
   zoomIn(): void;
   zoomOut(): void;
@@ -36,7 +39,6 @@ export interface FlightMapHandle {
   goTo(center: LatLng, zoom: number): void;
   /** Back to the whole globe, sized to the screen. */
   showWorld(): void;
-  focusFlight(flight: Flight): void;
   /** Fits both places on screen. */
   showBoth(a: LatLng, b: LatLng): void;
 }
@@ -50,8 +52,8 @@ interface FlightMapProps {
   showWeather: boolean;
   /** Shows the selected flight alone, with the camera flying along. */
   following: boolean;
-  /** A panel or flight card covers part of the map. */
-  covered: boolean;
+  /** What lies over the map: a list, or the small flight card. */
+  covered: Cover;
   onSelect: (id: string | null) => void;
   onViewChange: (view: ViewState) => void;
   onAngleChange: (angle: CameraAngle) => void;
@@ -62,10 +64,11 @@ const isWide = () => matchMedia("(min-width: 48rem)").matches;
 const animate = () => !matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 /** Keeps the middle of the map in the part that panels leave free. */
-function paddingFor(covered: boolean) {
+function paddingFor(covered: Cover) {
   const none = { top: 0, right: 0, bottom: 0, left: 0 };
   if (!covered) return none;
-  return isWide() ? { ...none, left: 368 } : { ...none, bottom: 330 };
+  if (!isWide()) return { ...none, bottom: 260 };
+  return covered === "panel" ? { ...none, left: 368 } : none;
 }
 
 function worldZoom() {
@@ -74,7 +77,7 @@ function worldZoom() {
   return Math.log2((shortest * 0.98 * Math.PI) / 512);
 }
 
-const FLIGHT_VIEW = { zoom: 11.2, pitch: 64, side: 38 };
+const FLIGHT_VIEW = { zoom: 9.8, pitch: 55, side: 38 };
 
 const WORLD_CENTER: [number, number] = [18, 32];
 
@@ -96,6 +99,9 @@ export default function FlightMap({
   const labelsRef = useRef<HTMLCanvasElement>(null);
   const flyingRef = useRef(false);
   const soloRef = useRef(false);
+  const rejoinRef = useRef(() => {});
+  /** The map was dragged away from the flight it was following. */
+  const [adrift, setAdrift] = useState(false);
   /** Where the camera was before it joined a flight. */
   const cameraBefore = useRef<CameraOptions | null>(null);
   const coveredRef = useRef(covered);
@@ -121,7 +127,9 @@ export default function FlightMap({
         maxZoom: 14,
         maxPitch: 75,
         attributionControl: false,
-        canvasContextAttributes: { antialias: true },
+        // Dense screens hide jagged edges, and drawing every one of their pixels is slow.
+        pixelRatio: Math.min(1.5, window.devicePixelRatio),
+        canvasContextAttributes: { antialias: window.devicePixelRatio < 2 },
       });
     } catch {
       // Only fails when the browser has no WebGL 2.
@@ -175,11 +183,18 @@ export default function FlightMap({
       if (map.isMoving()) return;
       const id = hit(event, 14);
       aircraft.setHovered(id);
-      map.getCanvas().style.cursor = id ? "pointer" : "";
+      map.getCanvas().style.cursor = id && !soloRef.current ? "pointer" : "";
     });
     map.on("mouseout", () => aircraft.setHovered(null));
     map.on("click", (event) => {
-      if (soloRef.current) return;
+      // The second half of a double click must not undo the first.
+      if (event.originalEvent.detail > 1) return;
+      if (soloRef.current) {
+        // The aircraft itself picks up the camera again; anywhere else leads out.
+        if (hit(event, 45)) rejoinRef.current();
+        else handlers.current.onSelect(null);
+        return;
+      }
       const touch = (event.originalEvent as PointerEvent).pointerType === "touch";
       handlers.current.onSelect(hit(event, touch ? 26 : 16));
     });
@@ -257,22 +272,11 @@ export default function FlightMap({
       bearing: (flight.heading ?? 0) - FLIGHT_VIEW.side,
       // The aircraft flies above the middle, so leave it room there.
       padding: { ...paddingFor(coveredRef.current), top: 150 },
-      duration: animate() ? 2_400 : 0,
+      duration: animate() ? 1_800 : 0,
     });
-    // Take over once the approach is done, easing out the distance flown meanwhile.
-    let joined: { at: number; behind: LatLng } | null = null;
-    aircraft.onSelectedMove(([lat, lon]) => {
-      if (map.isMoving()) return;
-      const center = map.getCenter();
-      joined ??= { at: performance.now(), behind: [center.lat - lat, center.lng - lon] };
-      const share = Math.max(0, 1 - (performance.now() - joined.at) / 600) ** 2;
-      map.setCenter([lon + joined.behind[1] * share, lat + joined.behind[0] * share]);
-    });
-    const release = lookAround(map);
-    return () => {
-      aircraft.onSelectedMove(null);
-      release();
-    };
+    const camera = followCamera(map, aircraft, setAdrift);
+    rejoinRef.current = camera.rejoin;
+    return camera.release;
   }, [instance, following, selectedId]);
 
   useImperativeHandle(ref, () => {
@@ -297,7 +301,7 @@ export default function FlightMap({
           zoom: worldZoom(),
           pitch: 0,
           bearing: 0,
-          padding: paddingFor(false),
+          padding: paddingFor(null),
           duration: animate() ? 1_400 : 0,
         });
         flyingRef.current = map?.isMoving() ?? false;
@@ -313,18 +317,6 @@ export default function FlightMap({
           ],
           { padding: 70, maxZoom: 8, duration: animate() ? 1_400 : 0 },
         );
-        flyingRef.current = map?.isMoving() ?? false;
-      },
-      focusFlight(flight) {
-        if (!map || !instance) return;
-        const [lat, lon] = instance.aircraft.motion.positionOf(flight);
-        map.flyTo({
-          center: [lon, lat],
-          zoom: Math.min(8, Math.max(map.getZoom(), 6)),
-          pitch: Math.max(map.getPitch(), 45),
-          padding: paddingFor(true),
-          duration: animate() ? 1_400 : 0,
-        });
         flyingRef.current = map?.isMoving() ?? false;
       },
     };
@@ -345,6 +337,17 @@ export default function FlightMap({
       {!instance && <GlobeOutline />}
       <div ref={containerRef} className="absolute! inset-0" />
       <canvas ref={labelsRef} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />
+      {following && adrift && (
+        <button
+          type="button"
+          onClick={() => rejoinRef.current()}
+          aria-label="Follow the plane again"
+          title="Follow the plane again"
+          className="panel absolute right-3 top-16 grid size-11 place-items-center hover:text-accent"
+        >
+          <Icon name="locate" className="size-5" />
+        </button>
+      )}
     </div>
   );
 }
