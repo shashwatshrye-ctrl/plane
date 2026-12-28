@@ -8,7 +8,8 @@ import { drawLabels } from "./aircraftLabels";
 import { heightShare, mercatorX, mercatorY, readCamera, toScreen, type CameraView } from "./cameraView";
 import { dashes } from "./dashes";
 import { FlightMotion } from "./flightMotion";
-import { buildModels, modelFor, type ModelName } from "./planeModels";
+import { withoutFolds } from "./flownTrack";
+import { buildModels, MESH_FLOATS, modelFor, type Detail, type ModelName } from "./planeModels";
 import { PLANE_FRAGMENT, PLANE_VERTEX, TRAIL_FRAGMENT, TRAIL_VERTEX } from "./shaders";
 
 const PLANE_FLOATS = 9;
@@ -22,6 +23,8 @@ export interface LayerOptions {
   selectedId: string | null;
   colorByAltitude: boolean;
   showLabels: boolean;
+  /** Shows the selected aircraft alone, large and in detail. */
+  solo: boolean;
 }
 
 export interface PlacedFlight {
@@ -67,14 +70,14 @@ export class AircraftLayer implements CustomLayerInterface {
   private map: MapLibreMap | null = null;
   private view: CameraView | null = null;
   private programs: { plane: WebGLProgram; trail: WebGLProgram } | null = null;
-  private models: { near: Map<ModelName, Model>; far: Map<ModelName, Model> } | null = null;
+  private models: Record<Detail, Map<ModelName, Model>> | null = null;
   private trail: { vertices: WebGLVertexArrayObject; instances: WebGLBuffer } | null = null;
   private readonly uniforms = new Map<WebGLProgram, Map<string, WebGLUniformLocation | null>>();
   private readonly reducedMotion = matchMedia("(prefers-reduced-motion: reduce)");
   private origin: [number, number] = [0, 0];
   private placed: PlacedFlight[] = [];
   private overlay: RouteOverlay | null = null;
-  private options: LayerOptions = { selectedId: null, colorByAltitude: true, showLabels: true };
+  private options: LayerOptions = { selectedId: null, colorByAltitude: true, showLabels: true, solo: false };
   private hoveredId: string | null = null;
   private frame = 0;
   private lastBuild = 0;
@@ -90,7 +93,11 @@ export class AircraftLayer implements CustomLayerInterface {
       plane: link(gl, PLANE_VERTEX, PLANE_FRAGMENT),
       trail: link(gl, TRAIL_VERTEX, TRAIL_FRAGMENT),
     };
-    this.models = { near: uploadModels(gl, true), far: uploadModels(gl, false) };
+    this.models = {
+      far: uploadModels(gl, "far"),
+      near: uploadModels(gl, "near"),
+      hero: uploadModels(gl, "hero"),
+    };
     this.trail = uploadTrail(gl);
     this.dirty = true;
     cancelAnimationFrame(this.frame);
@@ -140,7 +147,7 @@ export class AircraftLayer implements CustomLayerInterface {
     const now = Date.now();
     let best: string | null = null;
     let bestDistance = reach;
-    for (const flight of this.motion.flights) {
+    for (const flight of this.shown) {
       const point = this.screenPosition(this.view, flight, now);
       const distance = point ? Math.hypot(point.x - x, point.y - y) : Infinity;
       if (distance <= bestDistance) {
@@ -157,7 +164,7 @@ export class AircraftLayer implements CustomLayerInterface {
     this.view = view;
     const now = Date.now();
     const close = view.zoom >= CLOSE_ZOOM;
-    const models = close ? this.models.near : this.models.far;
+    const models = this.models[this.isSolo ? "hero" : close ? "near" : "far"];
     // Far out the buffers hold every aircraft, so moving the map needs no rebuild.
     if (this.dirty || close || now - this.lastBuild >= this.interval(now)) {
       this.build(gl, view, models, now);
@@ -189,13 +196,29 @@ export class AircraftLayer implements CustomLayerInterface {
     drawLabels(this.labels, view, {
       placed: this.placed,
       size: planeSize(view.zoom),
-      selectedId: this.options.selectedId,
-      hoveredId: this.hoveredId,
-      showAll: this.options.showLabels && view.zoom >= 7,
+      selectedSize: this.selectedSize(view),
+      // On its own the aircraft needs no label: the card beside it says it all.
+      selectedId: this.isSolo ? null : this.options.selectedId,
+      hoveredId: this.isSolo ? null : this.hoveredId,
+      showAll: !this.isSolo && this.options.showLabels && view.zoom >= 7,
       airports: this.overlay?.airports ?? [],
       centerDepth:
         toScreen(view, view.centerX, mercatorY(this.map.getCenter().lat), 0)?.depth ?? Infinity,
     });
+  }
+
+  private get isSolo() {
+    return this.options.solo && this.motion.get(this.options.selectedId) !== undefined;
+  }
+
+  private get shown() {
+    const selected = this.motion.get(this.options.selectedId);
+    return this.options.solo && selected ? [selected] : this.motion.flights;
+  }
+
+  private selectedSize(view: CameraView) {
+    if (this.isSolo) return Math.min(200, Math.max(120, view.width * 0.16));
+    return Math.max(34, planeSize(view.zoom) * 1.5);
   }
 
   private refresh() {
@@ -253,7 +276,7 @@ export class AircraftLayer implements CustomLayerInterface {
     const size = planeSize(view.zoom);
     const rows: Record<ModelName, number[]> = { airliner: [], light: [], helicopter: [], vehicle: [] };
     this.placed = [];
-    for (const flight of this.motion.flights) {
+    for (const flight of this.shown) {
       const special =
         flight.id === selectedId || flight.id === this.hoveredId || emergencyLabel(flight.squawk) !== null;
       const [lat, lon] = this.motion.positionOf(flight, now);
@@ -268,7 +291,7 @@ export class AircraftLayer implements CustomLayerInterface {
         else if (close) continue;
       }
       const dx = x - this.origin[0];
-      const scale = flight.id === selectedId ? Math.max(34, size * 1.5) : special ? size * 1.3 : size;
+      const scale = flight.id === selectedId ? this.selectedSize(view) : special ? size * 1.3 : size;
       const climb = flight.onGround ? 0 : flightPathAngle(flight.verticalRateFpm, flight.speedKts);
       rows[modelFor(flight.category)].push(
         dx - Math.round(dx),
@@ -280,6 +303,12 @@ export class AircraftLayer implements CustomLayerInterface {
         flight.onGround ? scale * 0.75 : scale,
         ...rgb(this.colorOf(flight)),
       );
+      if (this.isSolo && !flight.onGround) {
+        // A dark copy flat on the ground serves as the shadow.
+        const row = rows[modelFor(flight.category)];
+        const [px, py, , heading] = row.slice(-PLANE_FLOATS);
+        row.push(px, py, 0, heading, 0, scale * 0.6, ...rgb(PALETTE.shadow));
+      }
     }
     for (const [name, model] of models) {
       model.count = rows[name].length / PLANE_FLOATS;
@@ -295,7 +324,10 @@ export class AircraftLayer implements CustomLayerInterface {
     const position = this.motion.positionOf(flight, now);
     const altitude = flight.onGround ? 0 : flight.altitudeFt;
     type End = { position: LatLng; altitudeFt: number | null };
-    const flown: End[] = [...(this.overlay?.flown ?? []), { position, altitudeFt: altitude }];
+    const flown = withoutFolds<End>([
+      ...(this.overlay?.flown ?? []),
+      { position, altitudeFt: altitude },
+    ]);
     const rows: number[] = [];
     const add = (from: End, to: End, color?: string) => {
       const ends = [from, to].map(({ position: [lat, lon], altitudeFt }) => [
@@ -403,18 +435,18 @@ function attributes(gl: WebGL2RenderingContext, first: number, sizes: number[], 
   });
 }
 
-function uploadModels(gl: WebGL2RenderingContext, detailed: boolean) {
+function uploadModels(gl: WebGL2RenderingContext, detail: Detail) {
   const models = new Map<ModelName, Model>();
-  for (const [name, mesh] of Object.entries(buildModels(detailed))) {
+  for (const [name, mesh] of Object.entries(buildModels(detail))) {
     const vertices = gl.createVertexArray();
     gl.bindVertexArray(vertices);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
     gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW);
-    attributes(gl, 0, [3, 3], false);
+    attributes(gl, 0, [3, 3, 1], false);
     const instances = gl.createBuffer();
     gl.bindBuffer(gl.ARRAY_BUFFER, instances);
-    attributes(gl, 2, [3, 3, 3], true);
-    models.set(name as ModelName, { vertices, instances, corners: mesh.length / 6, count: 0 });
+    attributes(gl, 3, [3, 3, 3], true);
+    models.set(name as ModelName, { vertices, instances, corners: mesh.length / MESH_FLOATS, count: 0 });
   }
   gl.bindVertexArray(null);
   return models;

@@ -10,6 +10,7 @@ export const PALETTE = {
   /** The one flight you are looking at, and the way ahead of it. */
   selected: "#ffffff",
   ahead: "#aeb8be",
+  shadow: "#04070a",
   label: "#c3cacf",
   halo: "rgba(10, 13, 16, 0.85)",
 };

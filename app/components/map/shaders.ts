@@ -36,9 +36,10 @@ vec4 place(vec2 position, float share, vec3 offset, out float visible) {
 export const PLANE_VERTEX = `${PLACE}
 layout(location = 0) in vec3 a_position;
 layout(location = 1) in vec3 a_normal;
-layout(location = 2) in vec3 i_place;
-layout(location = 3) in vec3 i_pose;
-layout(location = 4) in vec3 i_color;
+layout(location = 2) in float a_shade;
+layout(location = 3) in vec3 i_place;
+layout(location = 4) in vec3 i_pose;
+layout(location = 5) in vec3 i_color;
 out vec3 v_color;
 out float v_visible;
 
@@ -54,7 +55,7 @@ void main() {
   vec3 normal = turn(a_normal);
   // Mostly light from above, with some from the north-west to show the shape.
   float light = 0.5 + 0.42 * max(normal.z, 0.0) + 0.16 * dot(normal, vec3(-0.6, 0.6, 0.3));
-  v_color = i_color * min(light, 1.05);
+  v_color = i_color * min(light, 1.05) * a_shade;
 }`;
 
 export const PLANE_FRAGMENT = `#version 300 es

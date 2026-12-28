@@ -4,19 +4,29 @@ import { mercatorX, mercatorY } from "./cameraView.ts";
 /** Enough to cross the screen many times over; the rest is drawn whole. */
 const MAX_DASHES = 800;
 
-/**
- * Cuts a line into dashes that look equally long on the map at any zoom.
- * `period` is one dash and its gap, as a share of the world's width.
- */
-export function dashes(line: LatLng[], period: number): [LatLng, LatLng][] {
-  const result: [LatLng, LatLng][] = [];
-  let travelled = 0;
+function lengthOf(line: LatLng[]) {
+  let length = 0;
   for (let index = 1; index < line.length; index++) {
     const [from, to] = [line[index - 1], line[index]];
-    const length = Math.hypot(
+    length += Math.hypot(
       mercatorX(to[1]) - mercatorX(from[1]),
       mercatorY(to[0]) - mercatorY(from[0]),
     );
+  }
+  return length;
+}
+
+/**
+ * Cuts a line into dashes that look equally long on the map at any zoom.
+ * `period` is one dash and its gap, as a share of the world's width. They are
+ * measured from the far end, so they stay put while the near end moves.
+ */
+export function dashes(line: LatLng[], period: number): [LatLng, LatLng][] {
+  const result: [LatLng, LatLng][] = [];
+  let travelled = period - (lengthOf(line) % period);
+  for (let index = 1; index < line.length; index++) {
+    const [from, to] = [line[index - 1], line[index]];
+    const length = lengthOf([from, to]);
     if (length === 0) continue;
     if (result.length >= MAX_DASHES) {
       result.push([from, to]);

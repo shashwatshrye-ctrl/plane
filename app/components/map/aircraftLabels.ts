@@ -9,6 +9,7 @@ interface Labels {
   /** Aircraft on screen, and where. */
   placed: PlacedFlight[];
   size: number;
+  selectedSize: number;
   selectedId: string | null;
   hoveredId: string | null;
   /** Callsigns for every aircraft with room for one. */
@@ -17,6 +18,9 @@ interface Labels {
   /** Distance from the camera to the middle of the map. */
   centerDepth: number;
 }
+
+/** Read once: asking for the style on every frame is slow. */
+let family: string | undefined;
 
 /** Claims the grid cells a label covers; false if any is already taken. */
 function reserve(taken: Set<string>, x: number, y: number) {
@@ -51,7 +55,7 @@ export function drawLabels(canvas: HTMLCanvasElement, view: CameraView, labels: 
   }
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, view.width, view.height);
-  const family = getComputedStyle(canvas).fontFamily;
+  family ??= getComputedStyle(canvas).fontFamily;
   const text = (value: string, x: number, y: number, color: string) => {
     ctx.lineJoin = "round";
     ctx.lineWidth = 3;
@@ -104,7 +108,7 @@ export function drawLabels(canvas: HTMLCanvasElement, view: CameraView, labels: 
     const emergency = emergencyLabel(flight.squawk);
     const isSelected = flight.id === selectedId;
     const color = emergency ? PALETTE.emergency : PALETTE.selected;
-    const start = (isSelected ? Math.max(34, size * 1.5) : size * 1.3) * 0.5;
+    const start = (isSelected ? labels.selectedSize : size * 1.3) * 0.38;
     const [tagX, tagY] = [x + start + 14, y - start - 12];
     ctx.strokeStyle = color;
     ctx.lineWidth = 1;

@@ -6,11 +6,14 @@ type Point = [x: number, y: number, z: number];
 
 export type ModelName = "airliner" | "light" | "helicopter" | "vehicle";
 
-/** Position and normal of every triangle corner, six numbers each. */
+/** Position, normal and shade of every triangle corner. */
 export type Mesh = Float32Array;
+export const MESH_FLOATS = 7;
 
 class MeshBuilder {
   private readonly data: number[] = [];
+  /** Darkens the parts added next: 1 is the plain colour, 0 is black. */
+  shade = 1;
 
   /** Adds a closed part; normals point away from the part's own middle. */
   part(triangles: [Point, Point, Point][]) {
@@ -34,18 +37,42 @@ class MeshBuilder {
       );
       const sign = (outward < 0 ? -1 : 1) / length;
       for (const corner of [a, b, c]) {
-        this.data.push(...corner, normal[0] * sign, normal[1] * sign, normal[2] * sign);
+        this.data.push(...corner, normal[0] * sign, normal[1] * sign, normal[2] * sign, this.shade);
       }
     }
     return this;
   }
 
-  /** A round body along y, given as rings of [y, radius, height]. */
-  body(rings: [y: number, radius: number, height: number][], sides: number, x = 0) {
+  /**
+   * A round body along y, given as rings of [y, radius, height]. An `arc` in
+   * half turns keeps only part of the way round. Many sides are shaded smoothly.
+   */
+  body(rings: [y: number, radius: number, height: number][], sides: number, x = 0, arc = [0, 2]) {
     const at = ([y, radius, height]: (typeof rings)[number], side: number): Point => {
-      const angle = ((side + 0.5) / sides) * Math.PI * 2;
+      const angle = (arc[0] + ((side + (sides < 12 ? 0.5 : 0)) / sides) * (arc[1] - arc[0])) * Math.PI;
       return [x + Math.cos(angle) * radius, y, height + Math.sin(angle) * radius];
     };
+    if (sides >= 12) {
+      for (let ring = 1; ring < rings.length; ring++) {
+        const [front, back] = [rings[ring - 1], rings[ring]];
+        const slope = (back[1] - front[1]) / (front[0] - back[0]);
+        const corner = (which: typeof front, side: number) => {
+          const [px, py, pz] = at(which, side);
+          const angle = (arc[0] + (side / sides) * (arc[1] - arc[0])) * Math.PI;
+          const length = Math.hypot(1, slope);
+          this.data.push(px, py, pz, Math.cos(angle) / length, slope / length, Math.sin(angle) / length, this.shade);
+        };
+        for (let side = 0; side < sides; side++) {
+          corner(front, side);
+          corner(front, side + 1);
+          corner(back, side);
+          corner(front, side + 1);
+          corner(back, side + 1);
+          corner(back, side);
+        }
+      }
+      return this;
+    }
     const triangles: [Point, Point, Point][] = [];
     for (let ring = 1; ring < rings.length; ring++) {
       for (let side = 0; side < sides; side++) {
@@ -81,16 +108,18 @@ class MeshBuilder {
   }
 }
 
-function airliner(detailed: boolean) {
+/** How closely a model is looked at: a dot on the globe, a map symbol, or on its own. */
+export type Detail = "far" | "near" | "hero";
+const SIDES: Record<Detail, number> = { far: 4, near: 10, hero: 28 };
+
+function airliner(detail: Detail) {
+  if (detail === "hero") return heroAirliner();
   const mesh = new MeshBuilder()
-    .body(
-      [[0.52, 0, -0.01], [0.48, 0.03, 0], [0.4, 0.052, 0], [-0.22, 0.052, 0], [-0.52, 0.012, 0.025]],
-      detailed ? 10 : 4,
-    )
+    .body([[0.52, 0, -0.01], [0.48, 0.03, 0], [0.4, 0.052, 0], [-0.22, 0.052, 0], [-0.52, 0.012, 0.025]], SIDES[detail])
     .pair([[0.03, 0.13, -0.02], [0.5, -0.17, 0.03], [0.5, -0.23, 0.03], [0.03, -0.11, -0.02]], 0.016)
     .pair([[0.01, -0.36, 0.03], [0.19, -0.47, 0.045], [0.19, -0.52, 0.045], [0.01, -0.47, 0.03]], 0.012)
     .plate([[0, -0.32, 0.04], [0, -0.46, 0.2], [0, -0.53, 0.2], [0, -0.49, 0.03]], 0.014, 0);
-  if (detailed) {
+  if (detail === "near") {
     for (const x of [-0.18, 0.18]) {
       mesh.body([[0.1, 0.02, -0.05], [0.08, 0.028, -0.05], [-0.02, 0.026, -0.05], [-0.06, 0.012, -0.05]], 8, x);
     }
@@ -98,18 +127,50 @@ function airliner(detailed: boolean) {
   return mesh.build();
 }
 
-function light(detailed: boolean) {
+/** A twin-engine jet with windows, engine intakes and wingtips. */
+function heroAirliner() {
+  const mesh = new MeshBuilder()
+    .body(
+      [
+        [0.5, 0, -0.012], [0.494, 0.011, -0.011], [0.475, 0.024, -0.008], [0.445, 0.036, -0.004],
+        [0.405, 0.045, -0.001], [0.36, 0.048, 0], [-0.2, 0.048, 0], [-0.3, 0.042, 0.006],
+        [-0.4, 0.028, 0.016], [-0.48, 0.012, 0.026], [-0.5, 0, 0.028],
+      ],
+      SIDES.hero,
+    )
+    .pair([[0.03, 0.14, -0.026], [0.17, 0.045, -0.014], [0.17, -0.075, -0.014], [0.03, -0.1, -0.026]], 0.017)
+    .pair([[0.17, 0.045, -0.014], [0.47, -0.155, 0.022], [0.47, -0.2, 0.022], [0.17, -0.075, -0.014]], 0.01)
+    .pair([[0.47, -0.155, 0.022], [0.5, -0.205, 0.06], [0.5, -0.225, 0.06], [0.47, -0.2, 0.022]], 0.006)
+    .pair([[0.01, -0.37, 0.024], [0.18, -0.46, 0.036], [0.18, -0.495, 0.036], [0.01, -0.46, 0.024]], 0.009)
+    .plate([[0, -0.3, 0.04], [0, -0.43, 0.185], [0, -0.49, 0.185], [0, -0.465, 0.03]], 0.01, 0);
+  for (const x of [-0.165, 0.165]) {
+    mesh
+      .body([[0.135, 0.021, -0.056], [0.12, 0.026, -0.056], [0.05, 0.026, -0.056], [0, 0.016, -0.053], [-0.02, 0.008, -0.052]], 18, x)
+      .plate([[x, 0.09, -0.035], [x, 0.03, -0.012], [x, -0.03, -0.012], [x, 0.01, -0.045]], 0.007, 0);
+  }
+  mesh.shade = 0.12;
+  for (const x of [-0.165, 0.165]) mesh.body([[0.1355, 0, -0.056], [0.1354, 0.02, -0.056]], 18, x);
+  for (let y = 0.33; y > -0.26; y -= 0.021) {
+    for (const x of [-0.0472, 0.0472]) {
+      mesh.plate([[x, y, 0.017], [x, y - 0.009, 0.017], [x, y - 0.009, 0.007], [x, y, 0.007]], 0.002, 0);
+    }
+  }
+  mesh.body([[0.466, 0.0295, -0.0065], [0.438, 0.0395, -0.003]], 14, 0, [0.16, 0.84]);
+  return mesh.build();
+}
+
+function light(detail: Detail) {
   return new MeshBuilder()
-    .body([[0.42, 0, 0], [0.38, 0.045, 0], [0.18, 0.062, 0.01], [-0.05, 0.05, 0.01], [-0.42, 0.014, 0.02]], detailed ? 8 : 4)
+    .body([[0.42, 0, 0], [0.38, 0.045, 0], [0.18, 0.062, 0.01], [-0.05, 0.05, 0.01], [-0.42, 0.014, 0.02]], SIDES[detail])
     .pair([[0.02, 0.2, 0.07], [0.5, 0.17, 0.085], [0.5, 0.06, 0.085], [0.02, 0.05, 0.07]], 0.016)
     .pair([[0.01, -0.3, 0.03], [0.17, -0.33, 0.03], [0.17, -0.41, 0.03], [0.01, -0.42, 0.03]], 0.012)
     .plate([[0, -0.27, 0.03], [0, -0.36, 0.17], [0, -0.43, 0.17], [0, -0.43, 0.03]], 0.014, 0)
     .build();
 }
 
-function helicopter(detailed: boolean) {
+function helicopter(detail: Detail) {
   const mesh = new MeshBuilder()
-    .body([[0.32, 0, -0.02], [0.27, 0.06, -0.01], [0.12, 0.095, 0], [-0.06, 0.07, 0.01], [-0.18, 0.022, 0.03], [-0.5, 0.014, 0.05]], detailed ? 10 : 4)
+    .body([[0.32, 0, -0.02], [0.27, 0.06, -0.01], [0.12, 0.095, 0], [-0.06, 0.07, 0.01], [-0.18, 0.022, 0.03], [-0.5, 0.014, 0.05]], SIDES[detail])
     .plate([[0, -0.42, 0.04], [0, -0.48, 0.16], [0, -0.53, 0.16], [0, -0.52, 0.02]], 0.014, 0);
   for (const angle of [0.6, 0.6 + Math.PI / 2]) {
     const [x, y] = [Math.cos(angle) * 0.46, Math.sin(angle) * 0.46];
@@ -127,11 +188,11 @@ function vehicle() {
   return new MeshBuilder().body([[0.2, 0.12, 0.06], [-0.2, 0.12, 0.06]], 4).build();
 }
 
-export function buildModels(detailed: boolean): Record<ModelName, Mesh> {
+export function buildModels(detail: Detail): Record<ModelName, Mesh> {
   return {
-    airliner: airliner(detailed),
-    light: light(detailed),
-    helicopter: helicopter(detailed),
+    airliner: airliner(detail),
+    light: light(detail),
+    helicopter: helicopter(detail),
     vehicle: vehicle(),
   };
 }

@@ -1,6 +1,5 @@
 import type { Metadata, Viewport } from "next";
 import { B612 } from "next/font/google";
-import "maplibre-gl/dist/maplibre-gl.css";
 import "./globals.css";
 
 const b612 = B612({

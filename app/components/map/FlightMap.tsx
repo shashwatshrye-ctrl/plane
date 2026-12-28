@@ -1,11 +1,14 @@
 "use client";
 
-import { AttributionControl, Map as MapLibreMap, setWorkerUrl, type MapMouseEvent } from "maplibre-gl";
+import "maplibre-gl/dist/maplibre-gl.css";
+import { AttributionControl, Map as MapLibreMap, setWorkerUrl, type CameraOptions, type MapMouseEvent } from "maplibre-gl";
 import { useEffect, useImperativeHandle, useRef, useState, type Ref } from "react";
 import type { Bounds, LatLng } from "../../lib/geo";
 import type { RouteOverlay } from "../../lib/routeOverlay";
 import type { Flight, Settings } from "../../lib/types";
 import { AircraftLayer } from "./AircraftLayer";
+import GlobeOutline from "./GlobeOutline";
+import { lookAround } from "./lookAround";
 import { GROUND_LAYERS, mapStyle, SATELLITE_LAYER } from "./mapStyle";
 import { addRainRadar } from "./rainRadar";
 
@@ -45,13 +48,13 @@ interface FlightMapProps {
   overlay: RouteOverlay | null;
   settings: Settings;
   showWeather: boolean;
+  /** Shows the selected flight alone, with the camera flying along. */
   following: boolean;
   /** A panel or flight card covers part of the map. */
   covered: boolean;
   onSelect: (id: string | null) => void;
   onViewChange: (view: ViewState) => void;
   onAngleChange: (angle: CameraAngle) => void;
-  onFollowEnd: () => void;
   onWeatherStatus: (status: string | null) => void;
 }
 
@@ -71,6 +74,8 @@ function worldZoom() {
   return Math.log2((shortest * 0.98 * Math.PI) / 512);
 }
 
+const FLIGHT_VIEW = { zoom: 11.2, pitch: 64, side: 38 };
+
 const WORLD_CENTER: [number, number] = [18, 32];
 
 export default function FlightMap({
@@ -85,21 +90,23 @@ export default function FlightMap({
   onSelect,
   onViewChange,
   onAngleChange,
-  onFollowEnd,
   onWeatherStatus,
 }: FlightMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const labelsRef = useRef<HTMLCanvasElement>(null);
   const flyingRef = useRef(false);
+  const soloRef = useRef(false);
+  /** Where the camera was before it joined a flight. */
+  const cameraBefore = useRef<CameraOptions | null>(null);
   const coveredRef = useRef(covered);
   const [instance, setInstance] = useState<{ map: MapLibreMap; aircraft: AircraftLayer } | null>(null);
   const [unsupported, setUnsupported] = useState(false);
   const { mapType, colorByAltitude, showLabels } = settings;
   const firstMapType = useRef(mapType);
 
-  const handlers = useRef({ onSelect, onViewChange, onAngleChange, onFollowEnd, onWeatherStatus });
+  const handlers = useRef({ onSelect, onViewChange, onAngleChange, onWeatherStatus });
   useEffect(() => {
-    handlers.current = { onSelect, onViewChange, onAngleChange, onFollowEnd, onWeatherStatus };
+    handlers.current = { onSelect, onViewChange, onAngleChange, onWeatherStatus };
   });
 
   useEffect(() => {
@@ -172,10 +179,10 @@ export default function FlightMap({
     });
     map.on("mouseout", () => aircraft.setHovered(null));
     map.on("click", (event) => {
+      if (soloRef.current) return;
       const touch = (event.originalEvent as PointerEvent).pointerType === "touch";
       handlers.current.onSelect(hit(event, touch ? 26 : 16));
     });
-    map.on("dragstart", () => handlers.current.onFollowEnd());
     map.on("moveend", () => (flyingRef.current = false));
     map.once("style.load", () => {
       map.addLayer(aircraft);
@@ -207,8 +214,8 @@ export default function FlightMap({
   useEffect(() => instance?.aircraft.setFlights(flights), [instance, flights]);
   useEffect(() => instance?.aircraft.setOverlay(overlay), [instance, overlay]);
   useEffect(
-    () => instance?.aircraft.setOptions({ selectedId, colorByAltitude, showLabels }),
-    [instance, selectedId, colorByAltitude, showLabels],
+    () => instance?.aircraft.setOptions({ selectedId, colorByAltitude, showLabels, solo: following }),
+    [instance, selectedId, colorByAltitude, showLabels, following],
   );
 
   useEffect(() => {
@@ -218,37 +225,55 @@ export default function FlightMap({
   }, [instance, covered]);
 
   useEffect(() => {
-    if (!instance || !following) return;
+    soloRef.current = following;
+    if (!instance) return;
     const { map, aircraft } = instance;
+    if (!following) {
+      // Go back to where the flight was picked, unless a move elsewhere is under way.
+      if (cameraBefore.current && !flyingRef.current) {
+        map.flyTo({
+          ...cameraBefore.current,
+          padding: paddingFor(coveredRef.current),
+          duration: animate() ? 1_400 : 0,
+        });
+      }
+      cameraBefore.current = null;
+      return;
+    }
     const flight = aircraft.motion.get(selectedId);
     const start = aircraft.selectedPosition();
     if (!flight || !start) return;
-    // Settle in behind the aircraft, then keep it centred while it flies.
-    let settled = false;
-    const settle = () => (settled = true);
-    map.scrollZoom.disable();
-    map.scrollZoom.enable({ around: "center" });
-    map.easeTo({
-      center: [start[1], start[0]],
-      zoom: Math.max(map.getZoom(), 8.5),
-      pitch: 68,
-      bearing: flight.heading ?? map.getBearing(),
-      padding: paddingFor(coveredRef.current),
-      duration: animate() ? 1_800 : 0,
-    });
-    map.once("moveend", settle);
-    aircraft.onSelectedMove(([lat, lon]) => {
-      if (settled && !map.isMoving()) map.setCenter([lon, lat]);
-    });
-    return () => {
-      map.off("moveend", settle);
-      map.scrollZoom.disable();
-      map.scrollZoom.enable();
-      aircraft.onSelectedMove(null);
+    cameraBefore.current ??= {
+      center: map.getCenter(),
+      zoom: map.getZoom(),
+      pitch: map.getPitch(),
+      bearing: map.getBearing(),
     };
-    // Starting again for every new position would restart the approach.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [instance, following]);
+    map.flyTo({
+      center: [start[1], start[0]],
+      zoom: FLIGHT_VIEW.zoom,
+      pitch: FLIGHT_VIEW.pitch,
+      // Off to one side, where the shape of the aircraft shows.
+      bearing: (flight.heading ?? 0) - FLIGHT_VIEW.side,
+      // The aircraft flies above the middle, so leave it room there.
+      padding: { ...paddingFor(coveredRef.current), top: 150 },
+      duration: animate() ? 2_400 : 0,
+    });
+    // Take over once the approach is done, easing out the distance flown meanwhile.
+    let joined: { at: number; behind: LatLng } | null = null;
+    aircraft.onSelectedMove(([lat, lon]) => {
+      if (map.isMoving()) return;
+      const center = map.getCenter();
+      joined ??= { at: performance.now(), behind: [center.lat - lat, center.lng - lon] };
+      const share = Math.max(0, 1 - (performance.now() - joined.at) / 600) ** 2;
+      map.setCenter([lon + joined.behind[1] * share, lat + joined.behind[0] * share]);
+    });
+    const release = lookAround(map);
+    return () => {
+      aircraft.onSelectedMove(null);
+      release();
+    };
+  }, [instance, following, selectedId]);
 
   useImperativeHandle(ref, () => {
     const map = instance?.map;
@@ -295,7 +320,7 @@ export default function FlightMap({
         const [lat, lon] = instance.aircraft.motion.positionOf(flight);
         map.flyTo({
           center: [lon, lat],
-          zoom: Math.max(map.getZoom(), 6),
+          zoom: Math.min(8, Math.max(map.getZoom(), 6)),
           pitch: Math.max(map.getPitch(), 45),
           padding: paddingFor(true),
           duration: animate() ? 1_400 : 0,
@@ -317,6 +342,7 @@ export default function FlightMap({
   }
   return (
     <div className="absolute inset-0 isolate overflow-hidden">
+      {!instance && <GlobeOutline />}
       <div ref={containerRef} className="absolute! inset-0" />
       <canvas ref={labelsRef} aria-hidden="true" className="pointer-events-none absolute inset-0 size-full" />
     </div>

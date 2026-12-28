@@ -34,6 +34,9 @@ const EMPTY: LiveFeed = {
 };
 
 const RETRY_MS = [5_000, 10_000, 20_000, 40_000];
+/** Regions asked for at once while the shared cache is answering quickly. */
+const PARALLEL = 4;
+const QUICK_MS = 900;
 /** One pass over the regions takes at least this long once they are loaded. */
 const SWEEP_MS = 75_000;
 
@@ -80,10 +83,11 @@ export function useLiveFlights(view: RefObject<MapView | null>) {
       let answered = 0;
       let misses = 0;
       const gap = loadedRegions.size === REGIONS.length ? SWEEP_MS / REGIONS.length : 0;
-      for (const index of regionOrder(view.current)) {
+
+      async function load(index: number) {
         try {
           const region = await getJson<RegionResponse>(`/api/aircraft/region/${index}`, signal);
-          if (signal.aborted) return true;
+          if (signal.aborted) return;
           answered++;
           loadedRegions.add(index);
           const fetchedAt = Math.min(region.fetchedAt, Date.now());
@@ -101,10 +105,20 @@ export function useLiveFlights(view: RefObject<MapView | null>) {
           });
           setRefreshing(false);
         } catch {
-          if (signal.aborted) return true;
-          // Three misses in a row at the start mean the source is down.
-          if (!answered && ++misses >= 3) return false;
+          misses++;
         }
+      }
+
+      const waiting = regionOrder(view.current);
+      let atOnce = 1;
+      while (waiting.length) {
+        const started = performance.now();
+        await Promise.all(waiting.splice(0, atOnce).map(load));
+        if (signal.aborted) return true;
+        // Three misses at the start mean the source is down.
+        if (!answered && misses >= 3) return false;
+        // A slow answer came from the source itself, which takes one at a time.
+        atOnce = !gap && performance.now() - started < QUICK_MS ? PARALLEL : 1;
         await pause(gap, signal);
         if (signal.aborted) return true;
       }

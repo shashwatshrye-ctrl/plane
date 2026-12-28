@@ -1,17 +1,13 @@
-"use client";
+import { preconnect, preload } from "react-dom";
+import DashboardLoader from "./dashboard-loader";
 
-import dynamic from "next/dynamic";
-
-// The 3D map needs a real browser window, so the dashboard never renders on the server.
-const FlightDashboard = dynamic(() => import("./flight-dashboard"), {
-  ssr: false,
-  loading: () => (
-    <div role="status" className="grid h-dvh place-items-center text-sm text-muted">
-      Loading the map…
-    </div>
-  ),
-});
+const FETCH = { as: "fetch", crossOrigin: "anonymous" } as const;
 
 export default function Home() {
-  return <FlightDashboard />;
+  // The browser starts on these while the scripts are still on their way.
+  preconnect("https://tiles.openfreemap.org", { crossOrigin: "anonymous" });
+  preload("/api/aircraft", FETCH);
+  // On Vercel flights come region by region, busiest first; see lib/feed.ts.
+  if (process.env.VERCEL) preload("/api/aircraft/region/0", FETCH);
+  return <DashboardLoader />;
 }

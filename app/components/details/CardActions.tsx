@@ -20,7 +20,7 @@ export default function CardActions({
   return (
     <div className="grid shrink-0 grid-cols-4 gap-2 p-4">
       <Action onClick={onToggleFollow} pressed={isFollowing}>
-        {isFollowing ? "Following" : "Follow"}
+        3D view
       </Action>
       <Action onClick={onCenter}>Centre</Action>
       <Action onClick={onOpenCockpit}>Cockpit</Action>

@@ -93,12 +93,12 @@
   }
 }
 
-.maplibregl-map {
-  background-color: var(--sea);
+/* The map's own stylesheet loads later, so these need to outweigh it. */
+div.maplibregl-map {
   font: inherit;
 }
 
-.maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
+.maplibregl-map .maplibregl-ctrl-bottom-right .maplibregl-ctrl-attrib {
   margin: 0;
   background: color-mix(in srgb, var(--surface) 75%, transparent);
   padding: 1px 8px;
@@ -106,7 +106,7 @@
   font-size: 10px;
 }
 
-.maplibregl-ctrl-attrib a {
+.maplibregl-map .maplibregl-ctrl-attrib a {
   color: inherit;
 }
 
