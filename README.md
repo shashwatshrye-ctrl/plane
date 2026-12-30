@@ -31,6 +31,7 @@ Live site: [planetrackig.vercel.app](https://planetrackig.vercel.app/)
 - `app/components/ui` icons, sliders, switches and bars used in several places
 - `app/hooks` live data, selection, filters and settings
 - `app/lib` calculations, data sources and shared types
+- `app/fonts` Space Grotesk, under the SIL Open Font License
 - `app/api` the endpoints the page calls
 
 ## Run locally

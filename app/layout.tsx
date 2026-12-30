@@ -1,11 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { B612 } from "next/font/google";
+import localFont from "next/font/local";
 import "./globals.css";
 
-const b612 = B612({
-  variable: "--font-b612",
-  weight: ["400", "700"],
-  subsets: ["latin"],
+const spaceGrotesk = localFont({
+  src: "./fonts/SpaceGrotesk.woff2",
+  variable: "--font-space-grotesk",
+  weight: "300 700",
 });
 
 export const metadata: Metadata = {
@@ -25,7 +25,7 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={b612.variable}>
+    <html lang="en" className={spaceGrotesk.variable}>
       <body className="font-sans antialiased">{children}</body>
     </html>
   );

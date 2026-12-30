@@ -73,7 +73,7 @@ export function drawLabels(canvas: HTMLCanvasElement, view: CameraView, labels: 
   if (labels.showAll) {
     const taken = new Set<string>();
     for (const { x, y } of tagged) reserve(taken, x + 40, y - 20);
-    ctx.font = `11px ${family}`;
+    ctx.font = `12px ${family}`;
     ctx.textAlign = "center";
     // On a tilted map, planes far behind the middle are too small to name.
     const farthest = labels.centerDepth * 1.7;
@@ -88,7 +88,7 @@ export function drawLabels(canvas: HTMLCanvasElement, view: CameraView, labels: 
   }
 
   ctx.textAlign = "center";
-  ctx.font = `700 13px ${family}`;
+  ctx.font = `700 14px ${family}`;
   for (const { position, label } of labels.airports) {
     const point = toScreen(view, mercatorX(position[1]), mercatorY(position[0]), 0);
     if (!point) continue;
@@ -116,9 +116,9 @@ export function drawLabels(canvas: HTMLCanvasElement, view: CameraView, labels: 
     ctx.moveTo(x + start * 0.7, y - start * 0.7);
     ctx.lineTo(tagX - 4, tagY);
     ctx.stroke();
-    ctx.font = `700 12px ${family}`;
+    ctx.font = `700 13px ${family}`;
     text(flight.callsign, tagX, tagY, color);
-    ctx.font = `11px ${family}`;
+    ctx.font = `12px ${family}`;
     text(emergency ?? readout(flight), tagX, tagY + 14, emergency ? color : PALETTE.label);
   }
 }
